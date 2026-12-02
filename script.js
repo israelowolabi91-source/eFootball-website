@@ -2655,49 +2655,97 @@ const makeScoreForm = (match) => {
 	your.input.addEventListener('input', updateScorelinePreview);
 	opponent.input.addEventListener('input', updateScorelinePreview);
 	form.append(scorelinePreview);
-	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · JPG, PNG or WebP · max 5 MB');
+	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · any image format your browser supports · up to 20 MB');
 	const evidence = document.createElement('input');
 	evidence.name = 'evidence';
 	evidence.type = 'file';
-	evidence.accept = 'image/png,image/jpeg,image/webp';
-	evidence.setAttribute('aria-label', 'Required match screenshot, JPG PNG or WebP, maximum 5 megabytes');
+	evidence.accept = 'image/*';
+	evidence.setAttribute('aria-label', 'Required match screenshot, any browser-supported image format, maximum 20 megabytes');
 	evidenceLabel.append(evidence);
 	const evidencePreview = makeMatchElement('div', 'match-evidence-preview');
 	evidencePreview.hidden = true;
+	let evidenceSelection = 0;
+	let previewObjectUrl = null;
 	evidence.addEventListener('change', () => {
+		const selection = ++evidenceSelection;
 		const file = evidence.files?.[0];
 		form._compressedEvidence = null;
+		if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+		previewObjectUrl = null;
 		if (!file) {
 			evidencePreview.hidden = true;
 			evidencePreview.replaceChildren();
 			return;
 		}
-		if (file.size > 20 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+		if (file.size > 20 * 1024 * 1024) {
 			evidence.value = '';
 			evidencePreview.hidden = true;
-			matchMessage(challengeStatusMessage, 'Choose a JPG, PNG or WebP image smaller than 20 MB. The upload will be compressed to 5 MB or less.', true);
+			matchMessage(challengeStatusMessage, 'Choose an image smaller than 20 MB. It will be converted and compressed before upload.', true);
 			return;
 		}
 		const preview = document.createElement('img');
 		preview.alt = 'Selected match score screenshot preview';
-		preview.src = URL.createObjectURL(file);
+		previewObjectUrl = URL.createObjectURL(file);
+		preview.src = previewObjectUrl;
 		const status = makeMatchElement('span', 'match-evidence-dimensions', 'Preparing screenshot…');
-		const replace = makeMatchElement('button', 'challenge-secondary-button', 'Replace screenshot'); replace.type = 'button'; replace.addEventListener('click', () => { evidence.value = ''; form._compressedEvidence = null; evidence.click(); });
-		const remove = makeMatchElement('button', 'challenge-secondary-button', 'Remove screenshot'); remove.type = 'button'; remove.addEventListener('click', () => { evidence.value = ''; form._compressedEvidence = null; evidencePreview.hidden = true; evidencePreview.replaceChildren(); });
+		const replace = makeMatchElement('button', 'challenge-secondary-button', 'Replace screenshot');
+		replace.type = 'button';
+		replace.addEventListener('click', () => {
+			evidenceSelection++;
+			evidence.value = '';
+			form._compressedEvidence = null;
+			if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+			previewObjectUrl = null;
+			evidence.click();
+		});
+		const remove = makeMatchElement('button', 'challenge-secondary-button', 'Remove screenshot');
+		remove.type = 'button';
+		remove.addEventListener('click', () => {
+			evidenceSelection++;
+			evidence.value = '';
+			form._compressedEvidence = null;
+			if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+			previewObjectUrl = null;
+			evidencePreview.hidden = true;
+			evidencePreview.replaceChildren();
+		});
 		evidencePreview.replaceChildren(preview, status, replace, remove);
 		evidencePreview.hidden = false;
 		(async () => {
+			let bitmap;
 			try {
-				const bitmap = await createImageBitmap(file);
+				if (typeof createImageBitmap !== 'function') throw new Error('This browser cannot read this image format. Try exporting the screenshot as PNG or JPEG.');
+				bitmap = await createImageBitmap(file);
+				if (selection !== evidenceSelection || evidence.files?.[0] !== file) return;
 				const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
 				const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-				const context = canvas.getContext('2d'); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+				const context = canvas.getContext('2d');
+				if (!context) throw new Error('Could not prepare the screenshot. Try another image.');
+				context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 				let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
 				for (const quality of [0.76, 0.66, 0.56]) if (blob && blob.size > 5 * 1024 * 1024) blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 				if (!blob || blob.size > 5 * 1024 * 1024) throw new Error('This image is still larger than 5 MB after compression. Choose a smaller screenshot.');
-				form._compressedEvidence = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('Could not prepare the screenshot.')); reader.readAsDataURL(blob); });
+				const compressedEvidence = await new Promise((resolve, reject) => {
+					const reader = new FileReader();
+					reader.onload = () => resolve(reader.result);
+					reader.onerror = () => reject(new Error('Could not prepare the screenshot.'));
+					reader.readAsDataURL(blob);
+				});
+				if (selection !== evidenceSelection || evidence.files?.[0] !== file) return;
+				form._compressedEvidence = compressedEvidence;
+				preview.src = compressedEvidence;
 				status.textContent = `Screenshot ready · ${(blob.size / 1024 / 1024).toFixed(1)} MB after compression`;
-			} catch (error) { status.textContent = error.message; form._compressedEvidence = null; }
+				if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+				previewObjectUrl = null;
+			} catch (error) {
+				if (selection !== evidenceSelection) return;
+				status.textContent = error.message.includes('image format')
+					? error.message
+					: 'This image could not be read by your browser. Try PNG, JPEG, or another browser-supported image.';
+				form._compressedEvidence = null;
+			} finally {
+				bitmap?.close();
+			}
 		})();
 	});
 	const review = makeMatchElement('button', 'challenge-primary-button challenge-report-button', 'Review result');
@@ -2711,9 +2759,24 @@ const makeScoreForm = (match) => {
 		if (!form._compressedEvidence) { validation.textContent = 'Your screenshot is still preparing or could not be compressed. Choose it again or use a smaller image.'; return; }
 		reviewPanel.replaceChildren(makeMatchElement('h4', '', 'Confirm your result'), makeMatchElement('p', '', scorelinePreview.textContent), makeMatchElement('img', 'match-review-image'), makeMatchElement('p', '', 'Both players must agree, or an admin reviews it.'));
 		reviewPanel.querySelector('img').src = form._compressedEvidence;
-		const edit = makeMatchElement('button', 'challenge-secondary-button', 'Edit score or screenshot'); edit.type = 'button'; edit.addEventListener('click', () => { reviewPanel.hidden = true; review.hidden = false; });
+		const edit = makeMatchElement('button', 'challenge-secondary-button', 'Edit score or screenshot');
+		edit.type = 'button';
+		edit.addEventListener('click', () => {
+			reviewPanel.hidden = true;
+			review.hidden = false;
+			scoreRow.hidden = false;
+			scorelinePreview.hidden = false;
+			evidenceLabel.hidden = false;
+			evidencePreview.hidden = !evidence.files?.[0];
+		});
 		const submit = makeMatchElement('button', 'challenge-primary-button', 'Submit result'); submit.type = 'submit'; submit.dataset.finalSubmit = 'true';
-		reviewPanel.append(edit, submit); reviewPanel.hidden = false; review.hidden = true;
+		reviewPanel.append(edit, submit);
+		reviewPanel.hidden = false;
+		review.hidden = true;
+		scoreRow.hidden = true;
+		scorelinePreview.hidden = true;
+		evidenceLabel.hidden = true;
+		evidencePreview.hidden = true;
 	});
 	form.append(evidenceLabel, evidencePreview, validation, review, reviewPanel);
 	return form;
@@ -2871,12 +2934,13 @@ const makeMatchRoom = (match) => {
 	streamForm.hidden = true;
 	streamForm.id = `match-stream-${match.id}`;
 	streamToggle.setAttribute('aria-controls', streamForm.id);
-	const reminder = makeMatchElement('button', 'challenge-secondary-button private-match-room-action', match.reminderEnabled ? 'Reminder set' : 'Remind me');
+	const reminder = makeMatchElement('button', 'challenge-secondary-button private-match-room-action private-match-reminder-action', match.reminderEnabled ? 'Reminder set' : 'Remind me');
 	reminder.type = 'button';
 	reminder.dataset.matchAction = 'toggle-reminder';
 	reminder.dataset.matchId = match.id;
 	reminder.dataset.reminderEnabled = String(Boolean(match.reminderEnabled));
 	reminder.setAttribute('aria-pressed', String(Boolean(match.reminderEnabled)));
+	reminder.setAttribute('aria-label', match.reminderEnabled ? 'Turn match reminder off' : 'Turn match reminder on');
 	controls.append(chatToggle, streamToggle, reminder);
 	room.append(controls, chat, streamForm);
 	if (match.status === 'accepted' && !isPostKickoffMatch(match)) {
@@ -3056,7 +3120,13 @@ const renderMatchCards = (matches) => {
 			kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', `Your local time · private match`));
 		}
 		card.append(heading, kickoffLabel);
-		if (match.status === 'pending') card.append(makeMatchElement('p', 'private-match-privacy-note', `Private: only you and ${other.gamerTag} can open this match.`));
+		if (match.status === 'pending') {
+			const privacyNote = makeMatchElement('p', 'private-match-privacy-note');
+			const lock = makeMatchElement('span', 'private-match-lock', '\u{1F512}');
+			lock.setAttribute('aria-hidden', 'true');
+			privacyNote.append(lock, document.createTextNode(`Private: only you and ${other.gamerTag} can open this match.`));
+			card.append(privacyNote);
+		}
 		if (match.emailStatus?.[match.role] === 'failed' && match.status === 'pending') {
 			card.append(makeMatchElement('p', 'challenge-warning', 'A match email could not be delivered. Check the server email settings before retrying.'));
 		}
@@ -3655,12 +3725,14 @@ document.querySelector('#my-matches-list')?.addEventListener('submit', async (ev
 	if (!form) return;
 	event.preventDefault();
 	const button = form.querySelector('button[type="submit"]');
+	if (form.dataset.submitting === 'true') return;
 	const evidence = form._compressedEvidence;
 	if (!evidence) {
 		const validation = form.querySelector('.match-inline-validation');
 		if (validation) validation.textContent = 'Add a screenshot to continue.';
 		return;
 	}
+	form.dataset.submitting = 'true';
 	button.disabled = true;
 	button.textContent = 'Sending 0%';
 	try {
@@ -3676,6 +3748,7 @@ document.querySelector('#my-matches-list')?.addEventListener('submit', async (ev
 		matchMessage(challengeStatusMessage, `${error.message} You can retry without losing your score or screenshot.`, true);
 		button.disabled = false;
 		button.textContent = 'Submit result';
+		delete form.dataset.submitting;
 	}
 });
 

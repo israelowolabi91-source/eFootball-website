@@ -3325,17 +3325,167 @@ body {
 }
 
 .match-result-form {
-	align-items: end;
-	padding-top: 12px;
-	border-top: 1px solid rgba(180, 203, 235, 0.12);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: stretch;
+	gap: 14px;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 16px;
+	border: 1px solid rgba(180, 203, 235, 0.14);
+	border-radius: 14px;
+	background: rgba(5, 17, 33, 0.58);
 }
 
 .match-result-form label {
-	flex: 1 1 130px;
+	min-width: 0;
+	margin: 0;
 }
 
 .match-result-form .match-evidence-field {
-	flex-basis: 100%;
+	grid-column: 1 / -1;
+}
+
+.match-score-steppers {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: end;
+	gap: 10px;
+	width: 100%;
+	min-width: 0;
+}
+
+.match-score-stepper {
+	min-width: 0;
+	margin: 0;
+	padding: 10px;
+	border: 1px solid rgba(180, 203, 235, 0.16);
+	border-radius: 11px;
+}
+
+.match-score-stepper legend {
+	max-width: 100%;
+	padding: 0 4px;
+	overflow-wrap: anywhere;
+	color: #c4d2e7;
+	font-size: 0.7rem;
+}
+
+.match-result-form .match-score-controls {
+	display: grid;
+	grid-template-columns: 34px minmax(0, 1fr) 34px;
+	align-items: center;
+	gap: 6px;
+}
+
+.match-result-form .match-score-controls input {
+	min-width: 0;
+	min-height: 42px;
+	padding: 6px;
+	text-align: center;
+}
+
+.match-result-form .match-score-adjust {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	min-width: 0;
+	height: 38px;
+	padding: 0;
+	border: 1px solid rgba(180, 203, 235, 0.18);
+	border-radius: 9px;
+	background: rgba(180, 203, 235, 0.08);
+	color: #eef4ff;
+	font: inherit;
+	cursor: pointer;
+}
+
+.match-score-divider {
+	padding-bottom: 11px;
+	color: #9fb2ca;
+	font-size: 1.1rem;
+	font-weight: 900;
+}
+
+.scoreline-preview {
+	margin: 0;
+	padding: 11px 13px;
+	border-radius: 10px;
+	background: rgba(180, 203, 235, 0.06);
+	color: #dce7f6;
+	font-size: 0.82rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.match-result-form .match-evidence-field input[type="file"] {
+	min-height: 44px;
+	padding: 8px;
+	font-size: 0.7rem;
+}
+
+.match-result-form .match-evidence-preview {
+	min-width: 0;
+}
+
+.match-result-form .match-evidence-preview img {
+	width: auto;
+	max-width: min(100%, 360px);
+}
+
+.match-inline-validation {
+	margin: 0;
+	color: #ffaaaa;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.match-inline-validation:empty {
+	display: none;
+}
+
+.match-result-review {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+	min-width: 0;
+	padding: 14px;
+	border: 1px solid rgba(244, 183, 47, 0.24);
+	border-radius: 12px;
+	background: rgba(4, 15, 29, 0.7);
+}
+
+.match-result-review[hidden] {
+	display: none;
+}
+
+.match-result-review h4,
+.match-result-review p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.match-result-review .match-review-image {
+	display: block;
+	width: auto;
+	max-width: 100%;
+	max-height: 320px;
+	margin: 0 auto;
+	border-radius: 9px;
+	object-fit: contain;
+	background: #07152a;
+}
+
+.match-result-form > .challenge-report-button,
+.match-result-review > button {
+	width: 100%;
+	min-width: 0;
+	min-height: 46px;
+	justify-content: center;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .match-report-button {
@@ -4429,7 +4579,12 @@ body {
 }
 
 .challenge-centre .my-matches-heading h4 {
-	font-size: 1rem;
+	margin: 0;
+	color: #f1f5ff;
+	font-size: clamp(2rem, 6vw, 3rem);
+	font-weight: 950;
+	letter-spacing: -0.045em;
+	line-height: 1.05;
 }
 
 .challenge-centre .my-matches-list > .challenge-list-empty {
@@ -4485,6 +4640,8 @@ body {
 .challenge-centre .private-match-kickoff { color:#f3f5fc; font-size:clamp(1.45rem,4vw,2rem); font-weight:950; line-height:1.15; letter-spacing:-.025em; }
 .challenge-centre .private-match-countdown { color:#f3bd46; font-size:.92rem; font-weight:850; }
 .challenge-centre .private-match-privacy-note { margin:0; color:#aab8d2; font-size:.84rem; line-height:1.5; }
+.challenge-centre .private-match-privacy-note { display:flex; align-items:flex-start; gap:9px; }
+.challenge-centre .private-match-lock { flex:0 0 auto; }
 .challenge-centre .my-matches-list .challenge-match-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:12px; margin:0; }
 .challenge-centre .private-match-invitations .challenge-match-actions > .challenge-primary-button,
 .challenge-centre .private-match-invitations .challenge-match-actions > .challenge-secondary-button,
@@ -4497,7 +4654,10 @@ body {
 .challenge-centre .match-reschedule-form[hidden],
 .challenge-centre .match-stream-form[hidden] { display:none; }
 .challenge-centre .private-match-room-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
-.challenge-centre .private-match-room-action { min-height:72px; justify-content:center; border-radius:15px; }
+.challenge-centre .private-match-room-action { display:flex; flex-direction:column; align-items:center; gap:6px; min-height:72px; justify-content:center; border-radius:15px; }
+.challenge-centre .private-match-room-controls [data-toggle-match-chat]::before { content:"▱"; font-size:1.1rem; line-height:1; }
+.challenge-centre .private-match-room-controls [data-toggle-match-stream]::before { content:"▷"; font-size:1.1rem; line-height:1; }
+.challenge-centre .private-match-room-controls .private-match-reminder-action::before { content:"♧"; font-size:1.1rem; line-height:1; }
 .challenge-centre .private-match-confirmations { display:grid; gap:13px; margin:0; padding:18px 4px 0; border-top:1px solid rgba(171,197,229,.13); list-style:none; }
 .challenge-centre .private-match-confirmation { display:flex; align-items:center; gap:12px; color:#aab8d2; font-size:.9rem; }
 .challenge-centre .private-match-confirmation.is-confirmed { color:#e7edf7; }
@@ -4534,6 +4694,11 @@ body {
 	.challenge-centre .private-match-room-controls { grid-template-columns:1fr; }
 	.challenge-centre .private-match-room-action { min-height:52px; }
 	.challenge-centre .private-match-scheduled-actions { grid-template-columns:1fr; }
+	.match-result-form { gap:10px; padding:12px; }
+	.match-score-steppers { gap:5px; }
+	.match-score-stepper { padding:7px; }
+	.match-result-form .match-score-controls { grid-template-columns:28px minmax(0,1fr) 28px; gap:4px; }
+	.match-result-form .match-score-adjust { width:28px; min-width:0; height:36px; }
 }
 
 @media (max-width: 900px) {

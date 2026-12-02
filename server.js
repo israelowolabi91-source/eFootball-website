@@ -1313,11 +1313,11 @@ app.use((req, res, next) => {
   const normalized = path.posix.normalize(req.path);
   const publicHtml = new Set([
     '/index.html', '/tournaments.html', '/rankings.html', '/play.html',
-    '/matches.html', '/cup.html', '/login.html', '/signup.html',
+    '/matches.html', '/community.html', '/cup.html', '/login.html', '/signup.html',
     '/profile.html', '/privacy.html', '/terms.html', '/records.html'
   ]);
   const publicAssets = new Set([
-    '/style.css', '/script.js', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css',
+    '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css',
     '/sw.js', '/favicon.png', '/manifest.webmanifest'
   ]);
   const publicFile = publicHtml.has(normalized) ||
