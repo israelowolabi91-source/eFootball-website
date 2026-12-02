@@ -1,5 +1,22 @@
 const menuToggle = document.querySelector('.menu-toggle');
 const navigation = document.querySelector('.navigation');
+const appNavigationLabels = [
+	{ full: 'Home', short: 'Home' },
+	{ full: 'Tournaments', short: 'Events' },
+	{ full: 'Rankings', short: 'Rankings' },
+	{ full: 'How to play', short: 'Play' },
+	{ full: 'Matches', short: 'Matches' },
+	{ full: 'Community', short: 'Social' },
+	{ full: 'League Cup', short: 'Cup' }
+];
+if (document.body.classList.contains('app-page')) {
+	navigation?.querySelectorAll('ul > li:not(.nav-auth-item) > a').forEach((link, index) => {
+		const label = appNavigationLabels[index];
+		if (!label) return;
+		link.dataset.appLabel = label.short;
+		link.setAttribute('aria-label', label.full);
+	});
+}
 
 const playerPrizeSymbols = { badge: '✦', cup: '🏆', medal: '🏅' };
 const appendPlayerPrizes = (parent, awards, { compact = true, limit = 3 } = {}) => {
@@ -253,8 +270,8 @@ const setupTacticalBuilder = () => {
 	const formations = {
 		'4-3-3': {
 			shape: '4-3-3',
-			strength: 'Natural wing passing triangles, flank cutbacks, and overlapping channel options.',
-			subtactic: 'Wing Rotation · Defensive instruction on Full-backs',
+			strength: 'Wingers provide width while midfielders support cutbacks and overlaps.',
+			subtactic: 'Rotate the wingers · Keep one full-back back',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['DMF', 50, 61], ['LCMF', 32, 49], ['RCMF', 68, 49],
@@ -263,8 +280,8 @@ const setupTacticalBuilder = () => {
 		},
 		'4-2-1-3': {
 			shape: '4-2-1-3',
-			strength: 'Dual pivot midfield shielding with instantaneous 4-man counter-attack punch.',
-			subtactic: 'Anchoring on Central DMF · Counter Target on CF',
+			strength: 'Two holding midfielders support a central creator and three forwards.',
+			subtactic: 'Anchor one DMF · Keep the CF forward',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['LDMF', 38, 60], ['RDMF', 62, 60], ['AMF', 50, 44],
@@ -273,8 +290,8 @@ const setupTacticalBuilder = () => {
 		},
 		'4-1-2-3': {
 			shape: '4-1-2-3',
-			strength: 'Twin AMF half-space infiltration with devastating wing crosses and box entries.',
-			subtactic: 'Deep Line on DMF · Defensive on both Full-backs',
+			strength: 'One holding midfielder protects two creators behind the front three.',
+			subtactic: 'Keep the DMF deep · Hold the full-backs',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['DMF', 50, 62], ['LAMF', 33, 44], ['RAMF', 67, 44],
@@ -283,8 +300,8 @@ const setupTacticalBuilder = () => {
 		},
 		'4-2-2-2': {
 			shape: '4-2-2-2',
-			strength: 'Compact dual AMF playmakers feeding a lethal two-striker combination.',
-			subtactic: 'Anchoring on LDMF/RDMF · False 9 on one Striker',
+			strength: 'Two creators link a compact midfield to a pair of strikers.',
+			subtactic: 'Anchor one DMF · Let the creators support',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['LDMF', 38, 60], ['RDMF', 62, 60], ['LAMF', 29, 43], ['RAMF', 71, 43],
@@ -293,8 +310,8 @@ const setupTacticalBuilder = () => {
 		},
 		'4-4-2': {
 			shape: '4-4-2',
-			strength: 'Impermeable two-bank defensive structure with balanced flank crossings.',
-			subtactic: 'Centring on Wingers · Tight Marking on opponent AMF',
+			strength: 'Two compact lines offer balanced central and wide support.',
+			subtactic: 'Use the wide midfielders · Keep the lines compact',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['LMF', 14, 52], ['LCMF', 38, 56], ['RCMF', 62, 56], ['RMF', 86, 52],
@@ -303,8 +320,8 @@ const setupTacticalBuilder = () => {
 		},
 		'3-2-4-1': {
 			shape: '3-2-4-1',
-			strength: 'Dominant 5-man midfield box providing overwhelming passing lanes and ball retention.',
-			subtactic: 'Anchoring on Central CB · Defensive on LDMF',
+			strength: 'A back three sits behind a midfield box and a lone striker.',
+			subtactic: 'Keep a DMF back · Use the wide midfielders',
 			players: [
 				['GK', 50, 90], ['LCB', 25, 76], ['CB', 50, 79], ['RCB', 75, 76],
 				['LDMF', 39, 61], ['RDMF', 61, 61], ['LMF', 12, 43], ['LAMF', 39, 42],
@@ -313,8 +330,8 @@ const setupTacticalBuilder = () => {
 		},
 		'3-4-3': {
 			shape: '3-4-3',
-			strength: 'Aggressive wide traps with simultaneous 3-man forward pressure on turnover.',
-			subtactic: 'Deep Line on Wide Midfielders · Counter Target on CF',
+			strength: 'Three defenders support four midfielders and a front three.',
+			subtactic: 'Protect the flanks · Keep the CF forward',
 			players: [
 				['GK', 50, 90], ['LCB', 24, 76], ['CB', 50, 79], ['RCB', 76, 76],
 				['LMF', 12, 50], ['LCMF', 38, 56], ['RCMF', 62, 56], ['RMF', 88, 50],
@@ -323,8 +340,8 @@ const setupTacticalBuilder = () => {
 		},
 		'4-2-3-1': {
 			shape: '4-2-3-1',
-			strength: 'Supreme central pitch equilibrium with dedicated number 10 orchestrating.',
-			subtactic: 'Anchoring on AMF · Defensive on LDMF',
+			strength: 'A double pivot supports three creators behind a lone striker.',
+			subtactic: 'Anchor one DMF · Give the AMF room',
 			players: [
 				['GK', 50, 90], ['LB', 12, 72], ['LCB', 37, 76], ['RCB', 63, 76], ['RB', 88, 72],
 				['LDMF', 38, 62], ['RDMF', 62, 62], ['LMF', 16, 42], ['AMF', 50, 40], ['RMF', 84, 42],
@@ -333,8 +350,8 @@ const setupTacticalBuilder = () => {
 		},
 		'5-2-1-2': {
 			shape: '5-2-1-2',
-			strength: 'Unbreachable 5-man low block with direct surgical 3-man counter-punch.',
-			subtactic: 'Wing Backs on LWB/RWB · Counter Target on Striker',
+			strength: 'A back five protects the center, with wing-backs supporting two strikers.',
+			subtactic: 'Use the wing-backs for width · Keep one striker high',
 			players: [
 				['GK', 50, 90], ['LCB', 25, 77], ['CB', 50, 79], ['RCB', 75, 77],
 				['LWB', 10, 59], ['RWB', 90, 59], ['LCMF', 39, 56], ['RCMF', 61, 56],
@@ -1265,12 +1282,15 @@ const renderOnboardingStep = () => {
 	if (!step) return;
 
 	const mascot = document.querySelector('#onboarding-mascot');
+	const interactionStatus = document.querySelector('#mascot-interaction-status');
 	const speechMark = document.querySelector('.mascot-speech-mark');
 	if (mascot) {
 		mascot.dataset.step = String(activeOnboardingStep + 1);
+		mascot.classList.remove('mascot-user-react');
 		mascot.classList.remove('mascot-step-react');
 		window.requestAnimationFrame(() => mascot.classList.add('mascot-step-react'));
 	}
+	if (interactionStatus) interactionStatus.textContent = '';
 	if (speechMark) speechMark.textContent = activeOnboardingStep === onboardingSteps.length - 1 ? '✓' : String(activeOnboardingStep + 1);
 
 	if (onboardingTitle) onboardingTitle.textContent = step.title;
@@ -1300,6 +1320,41 @@ const renderOnboardingStep = () => {
 		});
 	}
 };
+
+const onboardingMascot = document.querySelector('#onboarding-mascot');
+const mascotInteractionStatus = document.querySelector('#mascot-interaction-status');
+let mascotReactionTimer;
+onboardingMascot?.addEventListener('pointermove', (event) => {
+	if (event.pointerType === 'touch') return;
+	const bounds = onboardingMascot.getBoundingClientRect();
+	const lookX = Math.max(-2.5, Math.min(2.5, ((event.clientX - bounds.left) / bounds.width - 0.5) * 5));
+	const lookY = Math.max(-1.5, Math.min(1.5, ((event.clientY - bounds.top) / bounds.height - 0.5) * 3));
+	onboardingMascot.style.setProperty('--mascot-look-x', `${lookX.toFixed(1)}px`);
+	onboardingMascot.style.setProperty('--mascot-look-y', `${lookY.toFixed(1)}px`);
+});
+onboardingMascot?.addEventListener('pointerleave', () => {
+	onboardingMascot.style.setProperty('--mascot-look-x', '0px');
+	onboardingMascot.style.setProperty('--mascot-look-y', '0px');
+});
+onboardingMascot?.addEventListener('click', () => {
+	const reactions = [
+		'Kicki says: Ready to start your season? I’ll show you around.',
+		'Kicki says: Your verified results and quick links are right here.',
+		'Kicki says: Pick the event format and schedule that suit you.',
+		'Kicki says: Good luck out there. Your approved results keep your record up to date.'
+	];
+	const speechMark = document.querySelector('.mascot-speech-mark');
+	onboardingMascot.classList.remove('mascot-step-react');
+	onboardingMascot.classList.remove('mascot-user-react');
+	window.requestAnimationFrame(() => onboardingMascot.classList.add('mascot-user-react'));
+	if (speechMark) speechMark.textContent = '⚽';
+	if (mascotInteractionStatus) mascotInteractionStatus.textContent = reactions[activeOnboardingStep] || reactions[0];
+	window.clearTimeout(mascotReactionTimer);
+	mascotReactionTimer = window.setTimeout(() => {
+		onboardingMascot.classList.remove('mascot-user-react');
+		if (speechMark) speechMark.textContent = activeOnboardingStep === onboardingSteps.length - 1 ? '✓' : String(activeOnboardingStep + 1);
+	}, 1700);
+});
 
 const openOnboarding = () => {
 	if (!onboardingDialog) return;
@@ -1992,9 +2047,15 @@ if (seasonHistoryGrid) {
 		const hall = document.createElement('aside'); hall.className = 'season-hall-of-fame-card';
 		hall.append(Object.assign(document.createElement('p'), { className: 'season-hall-kicker', textContent: 'HALL OF FAME' }), Object.assign(document.createElement('h3'), { textContent: 'League champions' }));
 		const champions = document.createElement('ol');
-		seasons.slice(0, 8).forEach((season) => {
-			const item = document.createElement('li'); const year = document.createElement('small'); year.textContent = `${season.year || ''} · ${season.title || 'Past season'}`;
+		seasons.slice(0, 8).forEach((season, index) => {
+			const item = document.createElement('li');
+			const position = document.createElement('span');
+			position.className = 'season-champion-position';
+			position.dataset.rank = String(index + 1);
+			position.textContent = String(index + 1).padStart(2, '0');
+			const year = document.createElement('small'); year.textContent = `${season.year || ''} · ${season.title || 'Past season'}`;
 			const champion = document.createElement('strong'); champion.textContent = season.champion || 'Champion to be announced'; item.append(year, champion);
+			item.prepend(position);
 			if (season.event) item.append(Object.assign(document.createElement('span'), { textContent: season.event }));
 			champions.append(item);
 		});
@@ -2370,6 +2431,16 @@ const makeMatchElement = (tag, className = '', text = '') => {
 };
 
 const formatChallengeTime = (value) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const formatMatchCountdown = (value) => {
+	const remaining = Date.parse(value) - Date.now();
+	if (remaining <= 0) return 'Kick-off time has passed';
+	const minutes = Math.floor(remaining / 60000);
+	const hours = Math.floor(minutes / 60);
+	const days = Math.floor(hours / 24);
+	if (days) return `Starts in ${days} day${days === 1 ? '' : 's'}${hours % 24 ? ` ${hours % 24} hr${hours % 24 === 1 ? '' : 's'}` : ''}`;
+	if (hours) return `Starts in ${hours} hr${hours === 1 ? '' : 's'}${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+	return `Starts in ${Math.max(1, minutes)} min`;
+};
 const chatPollers = new Map();
 const loadPublicStreams = async () => {
 	const list = document.querySelector('#public-stream-list');
@@ -2739,20 +2810,46 @@ const renderMatchCards = (matches) => {
 	const filter = document.querySelector('#match-status-filter');
 	const count = document.querySelector('#match-visible-count');
 	const cards = [];
+	const groups = new Map([
+		['invitations', { title: '1. INVITATION', label: 'Invitations' }],
+		['scheduled', { title: '2. SCHEDULED MATCH', label: 'Scheduled matches' }],
+		['previous', { title: '3. PREVIOUS MATCH', label: 'Previous matches' }]
+	]);
+	groups.forEach((group, key) => {
+		group.element = makeMatchElement('section', 'private-match-group');
+		group.element.dataset.matchGroup = key;
+		group.element.setAttribute('aria-label', group.label);
+		group.element.append(makeMatchElement('h5', 'private-match-group-title', group.title));
+		list.append(group.element);
+	});
 	matches.forEach((match) => {
 		const other = match.isChallenger ? match.opponent : match.challenger;
 		const card = makeMatchElement('article', 'challenge-match-card');
 		card.dataset.matchId = match.id;
 		const postKickoff = isPostKickoffMatch(match);
+		const terminal = ['approved', 'declined', 'cancelled'].includes(match.status);
+		const category = match.status === 'pending' ? 'invitations' : terminal ? 'previous' : 'scheduled';
+		card.classList.add(`private-match-${category}`);
 		const heading = makeMatchElement('div', 'challenge-match-heading');
-		const title = makeMatchElement('div');
-		title.append(
-			makeMatchElement('strong', '', `${match.isChallenger ? 'You' : other.gamerTag} vs ${match.isChallenger ? other.gamerTag : 'you'}`),
-			makeMatchElement('span', 'challenge-match-type', match.ranked ? 'Ranked · XP' : 'Friendly')
-		);
+		const title = makeMatchElement('div', 'private-match-player');
+		const avatar = makeMatchElement('span', 'private-match-avatar', Array.from(String(other.gamerTag || 'P').trim()).slice(0, 2).join('').toUpperCase());
+		avatar.setAttribute('aria-hidden', 'true');
+		const summary = makeMatchElement('div', 'private-match-summary');
+		const opponentLine = match.status === 'pending' && !match.isChallenger
+			? other.gamerTag
+			: `${match.isChallenger ? 'You' : other.gamerTag} vs ${match.isChallenger ? other.gamerTag : 'you'}`;
+		summary.append(makeMatchElement('strong', '', opponentLine));
+		if (match.status === 'pending' && !match.isChallenger) summary.append(makeMatchElement('span', '', 'challenged you'));
+		summary.append(makeMatchElement('span', 'challenge-match-type', match.ranked ? 'Ranked · XP' : 'Friendly'));
+		title.append(avatar, summary);
 		heading.append(title, makeMatchElement('span', `challenge-match-status status-${match.status}`, postKickoff ? postKickoffStatus(match) : challengeStatusText(match.status, match)));
-		const kickoffLabel = makeMatchElement('p', 'challenge-match-time');
-		kickoffLabel.append(makeMatchElement('strong', 'match-timestamp-label', 'Kick-off · '), document.createTextNode(formatChallengeTime(match.scheduledAt) + ' · your local time'));
+		const kickoffLabel = makeMatchElement('div', 'private-match-time-panel');
+		kickoffLabel.append(
+			makeMatchElement('span', 'private-match-time-label', match.status === 'pending' ? 'Proposed kick-off' : 'Kick-off · your local time'),
+			makeMatchElement('strong', 'private-match-kickoff', formatChallengeTime(match.scheduledAt))
+		);
+		if (category === 'scheduled' && !postKickoff) kickoffLabel.append(makeMatchElement('span', 'private-match-countdown', formatMatchCountdown(match.scheduledAt)));
+		if (category === 'invitations') kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', 'Your local time · private match'));
 		if (postKickoff) {
 			card.append(heading, kickoffLabel);
 			const appendTimestamp = (label, value) => {
@@ -2844,11 +2941,12 @@ const renderMatchCards = (matches) => {
 				actions.append(match.playerReportSubmitted ? makeMatchElement('span', 'challenge-awaiting-note', 'Problem report sent') : makePlayerReportForm(match));
 			}
 			if (actions.childElementCount) card.append(actions);
-			list.append(card);
+			groups.get(category).element.append(card);
 			cards.push({ card, match, other });
 			return;
 		}
-		card.append(heading, makeMatchElement('p', 'challenge-match-time', `${formatChallengeTime(match.scheduledAt)} · your local time · reminder ${match.reminderMinutes >= 1440 ? '24 hours' : `${match.reminderMinutes} minutes`} before`));
+		kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', `${match.status === 'pending' ? 'Your local time' : `Reminder ${match.reminderMinutes >= 1440 ? '24 hours' : `${match.reminderMinutes} minutes`} before`} · private match`));
+		card.append(heading, kickoffLabel);
 		if (match.status === 'pending' && !match.canReport && !match.isChallenger) {
 			card.append(makeMatchElement('p', 'challenge-awaiting-note', 'Sign in with the invited account to accept or decline this match.'));
 		}
@@ -2877,7 +2975,7 @@ const renderMatchCards = (matches) => {
 			signIn.href = challengeSignInDestination;
 			actions.append(signIn);
 		} else if (match.status === 'pending' && !match.isChallenger) {
-			addMatchAction(actions, 'accept', match.id, 'Accept invitation', true);
+			addMatchAction(actions, 'accept', match.id, 'Accept challenge', true);
 			addMatchAction(actions, 'decline', match.id, 'Decline');
 		} else if (match.status === 'pending' && match.isChallenger) {
 			addMatchAction(actions, 'resend', match.id, 'Resend invitation email');
@@ -2905,8 +3003,11 @@ const renderMatchCards = (matches) => {
 		if (!['approved', 'declined', 'cancelled'].includes(match.status)) {
 			card.append(makeMatchChat(match));
 		}
-		list.append(card);
+		groups.get(category).element.append(card);
 		cards.push({ card, match, other });
+	});
+	groups.forEach((group) => {
+		if (!group.element.querySelector('.challenge-match-card')) group.element.remove();
 	});
 	applyPrivateMatchFilters = () => {
 		const query = (search?.value || '').trim().toLocaleLowerCase();
@@ -2919,6 +3020,9 @@ const renderMatchCards = (matches) => {
 			const matchesQuery = !query || `${other.gamerTag} ${match.ranked ? 'ranked xp' : 'friendly'}`.toLocaleLowerCase().includes(query);
 			card.hidden = !(matchesMode && matchesQuery);
 			if (!card.hidden) shown++;
+		});
+		groups.forEach((group) => {
+			if (group.element.isConnected) group.element.hidden = !group.element.querySelector('.challenge-match-card:not([hidden])');
 		});
 		if (count) count.textContent = `${shown} of ${cards.length} matches`;
 	};
@@ -3860,7 +3964,7 @@ if (cupPage) {
 }
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=48').catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=52').catch(() => {
 		// The interface remains usable when service workers are unavailable.
 	});
 }

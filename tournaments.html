@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b1220">
     <meta name="description" content="Discover Tim eFootball League tournaments, browse schedules, register player interest, and check competitive formats.">
     <title>Tournaments &amp; Competitions | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=50">
+    <link rel="stylesheet" href="style.css?v=58">
     <script src="site-config.js"></script>
-    <script src="script.js?v=49" defer></script>
+    <script src="script.js?v=58" defer></script>
     <style>
         /* ─── Tournaments Hub Custom Styles ─── */
         .tourn-header-badge {
@@ -703,10 +703,34 @@
                 width: 100%;
             }
         }
+
+        .event-format-guide {
+            margin: 0 0 38px;
+            padding: clamp(20px, 3vw, 32px);
+            border: 1px solid rgba(148, 163, 184, 0.13);
+            border-radius: 20px;
+            background: radial-gradient(ellipse at 100% 0, rgba(56, 189, 248, 0.08), transparent 38%), rgba(9, 24, 43, 0.68);
+        }
+        .event-format-guide-heading { max-width: 720px; margin-bottom: 20px; }
+        .event-format-guide-heading .eyebrow { margin-bottom: 8px; }
+        .event-format-guide-heading h2 { margin: 0 0 7px; color: #f8fafc; font-size: clamp(1.35rem, 2.4vw, 1.9rem); letter-spacing: -.035em; }
+        .event-format-guide-heading > p:last-child { margin: 0; color: #9eafc5; font-size: .82rem; line-height: 1.6; }
+        .event-format-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 10px; }
+        .event-format-guide-card { position: relative; min-height: 172px; padding: 17px; overflow: hidden; border: 1px solid rgba(172, 197, 229, .12); border-radius: 14px; background: linear-gradient(145deg, rgba(17, 39, 66, .84), rgba(7, 21, 38, .9)); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+        .event-format-guide-card:hover { transform: translateY(-3px); border-color: rgba(244, 183, 47, .28); box-shadow: 0 16px 34px rgba(0, 0, 0, .2); }
+        .event-format-guide-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 13px; border: 1px solid rgba(244, 183, 47, .2); border-radius: 10px; background: rgba(244, 183, 47, .08); color: #f3d37e; font-size: 1rem; }
+        .event-format-guide-card h3 { margin: 0 0 6px; color: #edf3fb; font-size: .86rem; }
+        .event-format-guide-card p { margin: 0; color: #94a8c0; font-size: .72rem; line-height: 1.55; }
+        .event-format-guide-card small { display: block; margin-top: 12px; color: #d7b95f; font-size: .6rem; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
+        @media (prefers-reduced-motion: reduce) {
+            .event-format-guide-card { transition: none; }
+            .event-format-guide-card:hover { transform: none; }
+            .status-indicator-dot.live { animation: none; }
+        }
     </style>
-    <link rel="stylesheet" href="member-experience.css?v=2">
+    <link rel="stylesheet" href="member-experience.css?v=6">
 </head>
-<body class="tournaments-page">
+<body class="app-page tournaments-page">
     <header class="site-header">
         <div class="header-container">
             <a class="brand" href="index.html" aria-label="Tim eFootball League home">
@@ -729,6 +753,7 @@
                     <li><a href="rankings.html">Rankings</a></li>
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
+                    <li><a href="community.html">Community</a></li>
                     <li><a href="cup.html">League Cup</a></li>
                     <li class="nav-auth-item"><a href="profile.html">My Profile</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
@@ -806,6 +831,46 @@
                 <div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #94a3b8;">
                     Loading live competitions from database…
                 </div>
+            </div>
+        </section>
+
+        <section class="event-format-guide" aria-labelledby="format-guide-title">
+            <div class="event-format-guide-heading">
+                <p class="eyebrow"><span class="eyebrow-line"></span> More ways to compete</p>
+                <h2 id="format-guide-title">Choose a format that fits your season.</h2>
+                <p>Each event lists its own rules and schedule. Organizers can use these proven formats for quick cups, longer leagues, and flexible community play.</p>
+            </div>
+            <div class="event-format-guide-grid">
+                <article class="event-format-guide-card">
+                    <span class="event-format-guide-icon" aria-hidden="true">♜</span>
+                    <h3>Knockout cup</h3>
+                    <p>Win to advance; one final winner. A strong fit for short events and elimination brackets.</p>
+                    <small>Fast · high stakes</small>
+                </article>
+                <article class="event-format-guide-card">
+                    <span class="event-format-guide-icon" aria-hidden="true">▦</span>
+                    <h3>Groups + playoffs</h3>
+                    <p>Everyone gets group matches before the top finishers enter the knockout stage.</p>
+                    <small>More games · clear finale</small>
+                </article>
+                <article class="event-format-guide-card">
+                    <span class="event-format-guide-icon" aria-hidden="true">↔</span>
+                    <h3>Round-robin league</h3>
+                    <p>Players meet across a season and climb a points table. Consistency matters.</p>
+                    <small>Season-long · steady pace</small>
+                </article>
+                <article class="event-format-guide-card">
+                    <span class="event-format-guide-icon" aria-hidden="true">⇄</span>
+                    <h3>Swiss rounds</h3>
+                    <p>Play a set number of rounds against opponents with similar records; no early elimination.</p>
+                    <small>Balanced · compact</small>
+                </article>
+                <article class="event-format-guide-card">
+                    <span class="event-format-guide-icon" aria-hidden="true">↗</span>
+                    <h3>Open ladder</h3>
+                    <p>Join flexible challenge windows and climb through verified head-to-head results.</p>
+                    <small>Flexible · community-led</small>
+                </article>
             </div>
         </section>
 
@@ -958,6 +1023,7 @@
                 <a href="tournaments.html" aria-current="page">Tournaments</a>
                 <a href="rankings.html">Rankings</a>
                 <a href="matches.html">Matches</a>
+                <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
                 <a href="cup.html">League Cup</a>
                 <a href="profile.html">My Profile</a>
@@ -1113,8 +1179,13 @@
                 accountJoinUrl.searchParams.set('next', eventReturnPath);
                 const whatsAppInviteUrl = `https://wa.me/?text=${encodeURIComponent(`Join me in ${t.title} at Tim eFootball League! Sign in or create your free account, then enter this event: ${accountJoinUrl.href}`)}`;
 
+                const eventTheme = String(t.eventType || t.badge || 'event')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-|-$/g, '');
+
                 return `
-                <article class="tourn-card" data-tid="${escapeHtml(t.id)}" data-event-theme="${escapeHtml(String(t.badge || 'event').toLowerCase())}" style="cursor: pointer;">
+                <article class="tourn-card" data-tid="${escapeHtml(t.id)}" data-event-theme="${escapeHtml(eventTheme)}" style="cursor: pointer;">
                     <div class="tourn-card-top">
                         <span class="tourn-badge-pill">${escapeHtml(t.badge || 'EVENT')}</span>
                         <span class="tourn-status-pill status-${statusCls}">

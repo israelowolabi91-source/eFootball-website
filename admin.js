@@ -219,6 +219,68 @@
         }
     };
 
+    const feedbackStatuses = [
+        ['received', 'Received'],
+        ['reviewing', 'Under review'],
+        ['planned', 'Planned'],
+        ['implemented', 'Implemented'],
+        ['not-planned', 'Not planned']
+    ];
+    const feedbackCategories = {
+        suggestion: 'Feature idea',
+        bug: 'Bug report',
+        general: 'General feedback'
+    };
+    const loadProfileFeedback = async () => {
+        const tbody = document.getElementById('profile-feedback-tbody');
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="5" class="table-loading">Loading player feedback…</td></tr>';
+        try {
+            const data = await adminFetch('/api/admin/profile-feedback');
+            const feedback = Array.isArray(data.feedback) ? data.feedback : [];
+            tbody.innerHTML = feedback.length ? feedback.map((entry) => {
+                const status = feedbackStatuses.some(([value]) => value === entry.status) ? entry.status : 'received';
+                const category = Object.prototype.hasOwnProperty.call(feedbackCategories, entry.category)
+                    ? feedbackCategories[entry.category]
+                    : 'General feedback';
+                const submitted = new Date(entry.createdAt);
+                const submittedLabel = Number.isNaN(submitted.getTime()) ? 'Date unavailable' : submitted.toLocaleString();
+                return `
+                    <tr>
+                        <td>${escapeHtml(submittedLabel)}</td>
+                        <td><strong>${escapeHtml(entry.sender?.gamerTag || 'Deleted player')}</strong><br><small>${escapeHtml(entry.sender?.email || '')}</small></td>
+                        <td>${escapeHtml(category)}</td>
+                        <td class="admin-feedback-copy"><strong>${escapeHtml(entry.title)}</strong><p>${escapeHtml(entry.message)}</p></td>
+                        <td>
+                            <select data-profile-feedback-id="${escapeHtml(entry.id)}" aria-label="Review status for ${escapeHtml(entry.title)}">
+                                ${feedbackStatuses.map(([value, label]) => `<option value="${value}"${value === status ? ' selected' : ''}>${label}</option>`).join('')}
+                            </select>
+                        </td>
+                    </tr>`;
+            }).join('') : '<tr><td colspan="5" class="table-empty">No player feedback has been submitted yet.</td></tr>';
+        } catch (error) {
+            tbody.innerHTML = `<tr><td colspan="5" class="table-error">Could not load player feedback: ${escapeHtml(error.message)}</td></tr>`;
+        }
+    };
+
+    document.getElementById('refresh-profile-feedback')?.addEventListener('click', loadProfileFeedback);
+    document.getElementById('profile-feedback-tbody')?.addEventListener('change', async (event) => {
+        const select = event.target.closest('[data-profile-feedback-id]');
+        if (!select) return;
+        select.disabled = true;
+        try {
+            const result = await adminFetch(`/api/admin/profile-feedback/${encodeURIComponent(select.dataset.profileFeedbackId)}`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: select.value })
+            });
+            showToast(result.message || 'Feedback status updated.');
+            await loadProfileFeedback();
+        } catch (error) {
+            showToast(error.message, 'error');
+            await loadProfileFeedback();
+        }
+    });
+
     document.getElementById('player-reports-tbody')?.addEventListener('click', async (event) => {
         const button = event.target.closest('[data-report-id]');
         if (!button) return;
@@ -348,6 +410,7 @@
                 loadMatches();
                 loadPlayerReports();
             }
+            if (tab.dataset.tab === 'feedback') loadProfileFeedback();
             if (tab.dataset.tab === 'broadcast') loadBroadcastContent();
             if (tab.dataset.tab === 'tournaments') loadTournaments();
             if (tab.dataset.tab === 'clubs') loadClubs();
@@ -361,12 +424,12 @@
     document.getElementById('btn-quick-clubs')?.addEventListener('click', () => openAdminTab('clubs'));
     document.getElementById('btn-goto-bracket')?.addEventListener('click', () => openAdminTab('bracket'));
 
-    // Let operators jump between the eight work areas without leaving the keyboard.
+    // Let operators jump between work areas without leaving the keyboard.
     document.addEventListener('keydown', (event) => {
         if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const target = event.target;
         if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-        const tab = document.querySelector(`.admin-tab[data-tab="${['overview', 'users', 'matches', 'broadcast', 'tournaments', 'clubs', 'seasons', 'bracket'][Number(event.key) - 1] || ''}"]`);
+        const tab = document.querySelector(`.admin-tab[data-tab="${['overview', 'users', 'matches', 'feedback', 'tournaments', 'bracket', 'clubs', 'seasons', 'broadcast'][Number(event.key) - 1] || ''}"]`);
         if (tab) {
             event.preventDefault();
             tab.click();
@@ -893,7 +956,7 @@
             if (status === 'approved') {
                 res = await adminFetch(`/api/admin/matches/${encodeURIComponent(matchId)}/force-approve`, {
                     method: 'POST',
-                    body: JSON.stringify({ challengerScore, opponentScore, note })
+                    body: JSON.stringify({ challengerScore, opponentScore, ranked, note })
                 });
             } else {
                 res = await adminFetch(`/api/admin/matches/${encodeURIComponent(matchId)}`, {
@@ -1092,12 +1155,205 @@
         document.getElementById('t-preview-title').textContent = value('t-title', 'Your event title');
         document.getElementById('t-preview-status').textContent = value('t-status', 'Coming Soon');
         document.getElementById('t-preview-format').textContent = value('t-format', 'Format will appear here');
+        const format = document.getElementById('t-format')?.value.trim();
+        document.querySelectorAll('[data-format-template]').forEach((button) => {
+            const template = tournamentFormatTemplates[button.dataset.formatTemplate];
+            const selected = Boolean(template && format === template.format);
+            button.setAttribute('aria-pressed', String(selected));
+        });
         const localStart = document.getElementById('t-starts-at')?.value;
         const schedule = localStart ? new Date(localStart).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : value('t-dates', 'Schedule to be announced');
         document.getElementById('t-preview-meta').textContent = `${schedule} · ${value('t-slots', 'Unlimited places')}`;
     };
     document.getElementById('form-tournament')?.addEventListener('input', syncTournamentPreview);
     document.getElementById('form-tournament')?.addEventListener('change', syncTournamentPreview);
+    const openTournamentEditor = (tournament) => {
+        if (!tournament || !modalTournament) return;
+        document.getElementById('modal-tournament-title').textContent = 'Edit Tournament';
+        document.getElementById('tournament-edit-id').value = tournament.id;
+        document.getElementById('tournament-event-starters').hidden = true;
+        document.getElementById('t-title').value = tournament.title || '';
+        document.getElementById('t-badge').value = tournament.badge || '';
+        document.getElementById('t-kicker').value = tournament.kicker || '';
+        document.getElementById('t-status').value = tournament.status || 'Coming Soon';
+        document.getElementById('t-format').value = tournament.format || '';
+        document.getElementById('t-slots').value = tournament.slots || '';
+        document.getElementById('t-event-type').value = tournament.eventType || '';
+        document.getElementById('t-platform').value = tournament.platform || '';
+        document.getElementById('t-dates').value = tournament.dates || '';
+        document.getElementById('t-starts-at').value = tournament.startsAt ? new Date(new Date(tournament.startsAt).getTime() - new Date(tournament.startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+        document.getElementById('t-prize').value = tournament.prizePool || '';
+        document.getElementById('t-prize-details').value = tournament.prizeDetails || '';
+        document.getElementById('t-min-elo').value = tournament.minXP ?? tournament.minElo ?? '';
+        document.getElementById('t-max-elo').value = tournament.maxXP ?? tournament.maxElo ?? '';
+        document.getElementById('t-entry-link').value = tournament.entryLink || '';
+        document.getElementById('t-desc').value = tournament.desc || '';
+        document.getElementById('t-rules').value = tournament.rules || '';
+        document.getElementById('t-reg-open').checked = Boolean(tournament.registrationOpen);
+        document.getElementById('t-checkin-open').checked = Boolean(tournament.checkInOpen);
+        document.getElementById('t-published').checked = tournament.published !== false;
+        document.getElementById('t-featured-cup').checked = Boolean(tournament.featuredCup);
+        syncFeaturedCupTitle();
+        document.getElementById('tournament-feedback').textContent = '';
+        syncTournamentPreview();
+        modalTournament.showModal();
+    };
+
+    const tournamentFormatTemplates = {
+        knockout: {
+            format: 'Single elimination · best-of-1',
+            eventType: 'Knockout Cup',
+            slots: '32 players',
+            rules: 'Seed players by verified XP when registration closes. Each round is a single-elimination fixture and the winner advances. Agree on match settings, submit the score and screenshot, and follow the published no-show rules.'
+        },
+        groups: {
+            format: 'Group stage + knockout playoffs',
+            eventType: 'Groups + Knockout',
+            slots: '16 players',
+            rules: 'Split entrants into balanced groups. Each player meets every group opponent once; award 3 points for a win and 1 for a draw. The top two in each group advance to a single-elimination playoff. Break ties by goal difference, goals scored, then head-to-head.'
+        },
+        league: {
+            format: 'Round-robin · one fixture per opponent',
+            eventType: 'League Season',
+            slots: '8 players',
+            rules: 'Every player plays each other once. Award 3 points for a win and 1 for a draw. Rank by points, then goal difference, goals scored, and head-to-head. Publish fixture deadlines and rescheduling rules before registration.'
+        },
+        swiss: {
+            format: 'Swiss rounds · pair by current record',
+            eventType: 'Swiss Challenge',
+            slots: '16 players',
+            rules: 'Run a fixed number of rounds. After round one, pair players with similar records and avoid repeat matchups where possible. Award 3 points for a win and 1 for a draw; use strength of schedule, then goal difference as tie-breakers. No player is eliminated before the final round.'
+        },
+        ladder: {
+            format: 'Open challenge ladder',
+            eventType: 'Rivalry Ladder',
+            slots: 'Open entry',
+            rules: 'Players issue and accept challenges within the published rating window. Set a clear challenge limit and response deadline. Award ladder points for verified results; publish scoring, rematch, and inactivity rules before registration.'
+        }
+    };
+
+    const tournamentEventStarters = {
+        'midweek-blitz': {
+            title: 'Midweek Blitz Cup',
+            badge: 'BLITZ',
+            kicker: 'One night. One champion.',
+            eventType: 'Knockout Cup',
+            format: '8-player single elimination · one evening',
+            slots: '8 players',
+            platform: 'Any platform',
+            desc: 'A quick knockout event for players who want a short, high-energy competition. Register early and play your way to the final.',
+            rules: 'Confirm the opponent and match window before each fixture. Winners advance, and each match must be reported with the required result evidence. Publish the exact start time, match length, and no-show deadline before opening registration.'
+        },
+        'rising-stars': {
+            title: 'Rising Stars Cup',
+            badge: 'RISE',
+            kicker: 'A stage for the next challengers.',
+            eventType: 'Rising Players Cup',
+            format: '16-player XP-capped knockout',
+            slots: '16 players',
+            platform: 'Any platform',
+            desc: 'A development-focused cup that gives newer and improving players a clear route into the knockout rounds.',
+            rules: 'Set the XP eligibility range and seeding cutoff before registration opens. Use a single-elimination bracket; winners advance. Publish how disputed scores, no-shows, and result evidence are handled.'
+        },
+        'cross-platform': {
+            title: 'Cross-Platform Showcase',
+            badge: 'XPLAT',
+            kicker: 'Different platforms. One stage.',
+            eventType: 'Cross-Platform Showcase',
+            format: 'Groups + knockout playoffs',
+            slots: '16 players',
+            platform: 'Any platform',
+            desc: 'A multi-platform community event with group fixtures followed by a short playoff stage for the top finishers.',
+            rules: 'Confirm platform compatibility and connection expectations before accepting entries. Organize balanced groups, publish the points and tie-break rules, and state how many players qualify for playoffs.'
+        },
+        'golden-boot': {
+            title: 'Golden Boot Challenge',
+            badge: 'GOALS',
+            kicker: 'Score, verify, climb.',
+            eventType: 'Golden Boot Challenge',
+            format: 'Open-entry verified goals leaderboard',
+            slots: 'Open entry',
+            platform: 'Any platform',
+            desc: 'A community scoring challenge where eligible, approved match results contribute to the event leaderboard.',
+            rules: 'Define the event window and which approved matches count before registration opens. Use verified match scores only; publish the goal-scoring tie-breakers, match limit, and evidence requirements.'
+        }
+    };
+
+    document.getElementById('tournament-event-starters')?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-event-starter]');
+        const starter = button && tournamentEventStarters[button.dataset.eventStarter];
+        if (!starter) return;
+        const setValue = (id, value) => { document.getElementById(id).value = value; };
+        setValue('t-title', starter.title);
+        setValue('t-badge', starter.badge);
+        setValue('t-kicker', starter.kicker);
+        setValue('t-format', starter.format);
+        setValue('t-slots', starter.slots);
+        setValue('t-event-type', starter.eventType);
+        setValue('t-platform', starter.platform);
+        setValue('t-dates', '');
+        setValue('t-starts-at', '');
+        setValue('t-prize', '');
+        setValue('t-prize-details', '');
+        setValue('t-entry-link', '');
+        setValue('t-desc', starter.desc);
+        setValue('t-rules', starter.rules);
+        setValue('t-min-elo', '');
+        setValue('t-max-elo', '');
+        setValue('t-status', 'Coming Soon');
+        document.getElementById('t-reg-open').checked = false;
+        document.getElementById('t-checkin-open').checked = false;
+        document.getElementById('t-published').checked = false;
+        document.getElementById('t-featured-cup').checked = false;
+        syncFeaturedCupTitle();
+        document.getElementById('tournament-feedback').textContent = 'Draft loaded. Add dates and prize details, then publish when ready.';
+        syncTournamentPreview();
+    });
+
+    document.getElementById('tournament-format-presets')?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-format-template]');
+        const template = button && tournamentFormatTemplates[button.dataset.formatTemplate];
+        if (!template) return;
+        document.getElementById('t-format').value = template.format;
+        document.getElementById('t-event-type').value = template.eventType;
+        if (!document.getElementById('t-slots').value.trim()) {
+            document.getElementById('t-slots').value = template.slots;
+        }
+        const rules = document.getElementById('t-rules');
+        if (!rules.value.trim()) rules.value = template.rules;
+        syncTournamentPreview();
+    });
+
+    const renderAdminCupConnection = () => {
+        const cup = (cachedContent.tournaments || []).find((event) => event.featuredCup === true);
+        const title = cup?.title || 'No League Cup event selected';
+        const description = cup
+            ? `${cup.published === false ? 'Draft · not visible to players' : 'Published'} · ${cup.status || 'Coming Soon'} · ${cup.format || 'Format to be announced'} · ${cup.dates || 'Schedule to be announced'}`
+            : 'Edit a tournament and mark it as the featured League Cup to connect its registration details and bracket.';
+        const connectionTitle = document.getElementById('admin-cup-connection-title');
+        const connectionDescription = document.getElementById('admin-cup-connection-description');
+        const bracketTitle = document.getElementById('admin-bracket-cup-title');
+        const bracketDescription = document.getElementById('admin-bracket-cup-description');
+        if (connectionTitle) connectionTitle.textContent = title;
+        if (connectionDescription) connectionDescription.textContent = description;
+        if (bracketTitle) bracketTitle.textContent = title;
+        if (bracketDescription) {
+            bracketDescription.textContent = !cup
+                ? description
+                : cup.published === false
+                ? 'This event is still a draft. Publish it from Tournaments & Events before players can see its registration details on cup.html.'
+                : 'This event’s registration details appear on cup.html. Its official bracket is published below.';
+        }
+        const seedButton = document.getElementById('btn-reset-bracket-default');
+        if (seedButton) seedButton.disabled = !cup;
+    };
+
+    document.getElementById('btn-tournaments-open-cup-bracket')?.addEventListener('click', () => openAdminTab('bracket'));
+    document.getElementById('btn-bracket-manage-cup')?.addEventListener('click', () => {
+        const cup = (cachedContent.tournaments || []).find((event) => event.featuredCup === true);
+        openAdminTab('tournaments');
+        if (cup) openTournamentEditor(cup);
+    });
 
     const loadTournaments = async () => {
         const grid = document.getElementById('tournaments-cards-grid');
@@ -1111,6 +1367,7 @@
 
             const tournaments = tData.content?.tournaments || [];
             cachedContent.tournaments = tournaments;
+            renderAdminCupConnection();
             const interests = iData.interestCounts || {};
 
             if (!tournaments.length) {
@@ -1118,7 +1375,7 @@
                 return;
             }
 
-            grid.innerHTML = tournaments.map((t, idx) => {
+            grid.innerHTML = tournaments.map((t) => {
                 const interestCount = interests[t.id] || 0;
                 const statusCls = t.status === 'Registration Open' ? 'open' : t.status === 'In Progress' ? 'live' : 'upcoming';
                 const isPublished = t.published !== false;
@@ -1146,6 +1403,7 @@
                         <button type="button" class="btn-action edit" data-edit-tourn="${escapeHtml(t.id)}">Edit</button>
                         <button type="button" class="btn-action" data-duplicate-tourn="${escapeHtml(t.id)}">Duplicate</button>
                         <button type="button" class="btn-action" data-roster-tourn="${escapeHtml(t.id)}" style="background: rgba(244, 183, 47, 0.12); color: #f4b72f; border-color: rgba(244, 183, 47, 0.3);">Roster (${interestCount})</button>
+                        ${t.featuredCup ? '<button type="button" class="btn-action edit" data-open-cup-bracket>Manage Cup bracket</button>' : ''}
                         <button type="button" class="btn-action toggle-reg" data-toggle-reg="${escapeHtml(t.id)}" data-current="${Boolean(t.registrationOpen)}" ${!isPublished ? 'disabled title="Publish this event before opening registration."' : ''}>${t.registrationOpen ? 'Close registration' : isPublished ? 'Open registration' : 'Publish to open registration'}</button>
                         <button type="button" class="btn-action delete" data-delete-tourn="${escapeHtml(t.id)}">Remove</button>
                     </div>
@@ -1227,6 +1485,7 @@
         if (!modalTournament) return;
         document.getElementById('modal-tournament-title').textContent = 'Add Tournament';
         document.getElementById('tournament-edit-id').value = '';
+        document.getElementById('tournament-event-starters').hidden = false;
         document.getElementById('form-tournament').reset();
         syncFeaturedCupTitle();
         document.getElementById('tournament-feedback').textContent = '';
@@ -1241,7 +1500,12 @@
         const btnDel = e.target.closest('[data-delete-tourn]');
         const btnToggle = e.target.closest('[data-toggle-reg]');
         const btnRoster = e.target.closest('[data-roster-tourn]');
+        const btnOpenCupBracket = e.target.closest('[data-open-cup-bracket]');
 
+        if (btnOpenCupBracket) {
+            openAdminTab('bracket');
+            return;
+        }
         if (btnDuplicate) {
             const t = (cachedContent.tournaments || []).find(item => item.id === btnDuplicate.dataset.duplicateTourn);
             const form = document.getElementById('form-tournament');
@@ -1250,6 +1514,7 @@
             form.reset();
             document.getElementById('modal-tournament-title').textContent = 'Duplicate Tournament';
             document.getElementById('tournament-edit-id').value = '';
+            document.getElementById('tournament-event-starters').hidden = false;
             document.getElementById('t-title').value = `${String(t.title || 'Tournament').slice(0, 72)} - Copy`;
             document.getElementById('t-badge').value = t.badge || '';
             document.getElementById('t-kicker').value = '';
@@ -1286,36 +1551,8 @@
         if (btnEdit) {
             const tid = btnEdit.dataset.editTourn;
             const t = (cachedContent.tournaments || []).find(item => item.id === tid);
-            if (!t || !modalTournament) return;
-
-            document.getElementById('modal-tournament-title').textContent = 'Edit Tournament';
-            document.getElementById('tournament-edit-id').value = t.id;
-            document.getElementById('t-title').value = t.title || '';
-            document.getElementById('t-badge').value = t.badge || '';
-            document.getElementById('t-kicker').value = t.kicker || '';
-            document.getElementById('t-status').value = t.status || 'Coming Soon';
-            document.getElementById('t-format').value = t.format || '';
-            document.getElementById('t-slots').value = t.slots || '';
-            document.getElementById('t-event-type').value = t.eventType || '';
-            document.getElementById('t-platform').value = t.platform || '';
-            document.getElementById('t-dates').value = t.dates || '';
-            document.getElementById('t-starts-at').value = t.startsAt ? new Date(new Date(t.startsAt).getTime() - new Date(t.startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
-            document.getElementById('t-prize').value = t.prizePool || '';
-            document.getElementById('t-prize-details').value = t.prizeDetails || '';
-            document.getElementById('t-min-elo').value = t.minXP ?? t.minElo ?? '';
-            document.getElementById('t-max-elo').value = t.maxXP ?? t.maxElo ?? '';
-            document.getElementById('t-entry-link').value = t.entryLink || '';
-            document.getElementById('t-desc').value = t.desc || '';
-            document.getElementById('t-rules').value = t.rules || '';
-            document.getElementById('t-reg-open').checked = Boolean(t.registrationOpen);
-            document.getElementById('t-checkin-open').checked = Boolean(t.checkInOpen);
-            document.getElementById('t-published').checked = t.published !== false;
-            document.getElementById('t-featured-cup').checked = Boolean(t.featuredCup);
-            syncFeaturedCupTitle();
-            document.getElementById('tournament-feedback').textContent = '';
-
-            syncTournamentPreview();
-        modalTournament.showModal();
+            if (!t) return;
+            openTournamentEditor(t);
         }
 
         if (btnToggle) {
@@ -1443,6 +1680,7 @@
             const bracket = data.content?.bracket || {};
             cachedContent.bracket = bracket;
             cachedContent.tournaments = data.content?.tournaments || [];
+            renderAdminCupConnection();
             renderAdminBracket();
         } catch (err) {
             container.innerHTML = `<p class="table-error">Error: ${err.message}</p>`;
@@ -1664,7 +1902,7 @@
 
     // Restore the requested work area only after every lazy loader has been initialized.
     const activateRequestedTab = () => {
-        const allowedTabs = ['overview', 'users', 'matches', 'broadcast', 'tournaments', 'clubs', 'seasons', 'bracket'];
+        const allowedTabs = ['overview', 'users', 'matches', 'feedback', 'broadcast', 'tournaments', 'clubs', 'seasons', 'bracket'];
         if (allowedTabs.includes(requestedInitialTab)) openAdminTab(requestedInitialTab);
     };
 

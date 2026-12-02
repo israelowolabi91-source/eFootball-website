@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b2042">
     <meta name="description" content="Challenge existing Tim eFootball League player profiles, schedule matches, report scores with screenshots, and track owner-approved rankings.">
     <title>Match Centre | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=51">
-    <link rel="stylesheet" href="member-experience.css?v=3">
+    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="member-experience.css?v=5">
     <script src="site-config.js"></script>
-    <script src="script.js?v=50" defer></script>
+    <script src="script.js?v=58" defer></script>
 </head>
-<body class="matches-page">
+<body class="app-page matches-page">
     <header class="site-header">
         <div class="header-container">
             <a class="brand" href="index.html" aria-label="Tim eFootball League home">
@@ -36,11 +36,15 @@
                     <li><a href="rankings.html">Rankings</a></li>
                     <li><a href="play.html">How to play</a></li>
                     <li><a class="active" href="matches.html" aria-current="page">Matches</a></li>
+                    <li><a href="community.html">Community</a></li>
                     <li><a href="cup.html">League Cup</a></li>
                 </ul>
             </nav>
 
-            <a class="header-action" href="#fixtures">Approved results <span aria-hidden="true">↓</span></a>
+            <div class="header-actions" id="header-actions">
+                <a class="header-sign-in" href="login.html">Sign in</a>
+                <a class="header-action" href="#fixtures">Approved results <span aria-hidden="true">↓</span></a>
+            </div>
         </div>
     </header>
 
@@ -83,6 +87,18 @@
 
             <div class="challenge-workspace" id="challenge-workspace">
                 <div class="challenge-status-message" id="challenge-status-message" role="status" aria-live="polite"></div>
+                <section class="challenge-panel my-matches-panel" aria-labelledby="my-matches-title">
+                    <div class="my-matches-heading">
+                        <div><p class="eyebrow"><span class="eyebrow-line"></span> Private matches</p><h4 id="my-matches-title">Your matches</h4></div>
+                    </div>
+                    <div class="match-organizer" aria-label="Find and filter private matches">
+                        <label class="match-search"><span>Search private matches</span><input id="private-match-search" type="search" placeholder="Player name or match type" autocomplete="off"></label>
+                        <label><span>Show</span><select id="match-status-filter"><option value="all">All matches</option><option value="active">Needs attention</option><option value="scheduled">Scheduled</option><option value="finished">Finished</option></select></label>
+                        <span id="match-visible-count" class="match-visible-count" aria-live="polite"></span>
+                    </div>
+                    <div class="my-matches-list" id="my-matches-list"><p class="challenge-list-empty">Sign in to see your invitations and scheduled matches.</p></div>
+                </section>
+
                 <div class="challenge-workspace-heading">
                     <div>
                         <p class="eyebrow"><span class="eyebrow-line"></span> Player directory</p>
@@ -175,18 +191,6 @@
                         </div>
                     </form>
                 </dialog>
-
-                <section class="challenge-panel my-matches-panel" aria-labelledby="my-matches-title">
-                    <div class="my-matches-heading">
-                        <div><p class="eyebrow"><span class="eyebrow-line"></span> Private match links</p><h4 id="my-matches-title">Invitations &amp; scheduled matches</h4></div>
-                    </div>
-                    <div class="match-organizer" aria-label="Find and filter private matches">
-                        <label class="match-search"><span>Search private matches</span><input id="private-match-search" type="search" placeholder="Player name or match type" autocomplete="off"></label>
-                        <label><span>Show</span><select id="match-status-filter"><option value="all">All matches</option><option value="active">Needs attention</option><option value="scheduled">Scheduled</option><option value="finished">Finished</option></select></label>
-                        <span id="match-visible-count" class="match-visible-count" aria-live="polite"></span>
-                    </div>
-                    <div class="my-matches-list" id="my-matches-list"><p class="challenge-list-empty">Sign in to see your invitations and scheduled matches.</p></div>
-                </section>
 
                 <section class="challenge-panel owner-review-panel" id="owner-review-panel" aria-labelledby="owner-review-title" hidden>
                     <div class="my-matches-heading">
@@ -297,6 +301,7 @@
                 <a href="rankings.html">Rankings</a>
                 <a href="play.html">How to play</a>
                 <a href="matches.html" aria-current="page">Matches</a>
+                <a href="community.html">Community</a>
             </nav>
         </div>
         <p class="footer-copy">© 2026 Tim eFootball League. Play fair. Respect your opponents.</p>

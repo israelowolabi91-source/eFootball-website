@@ -1,13 +1,21 @@
-const CACHE_NAME = 'tim-league-shell-v49';
+const CACHE_NAME = 'tim-league-shell-v59';
 const APP_SHELL = [
+  './index.html',
+  './tournaments.html',
+  './rankings.html',
+  './play.html',
+  './cup.html',
+  './community.html',
   './login.html',
   './signup.html',
   './privacy.html',
   './terms.html',
-  './style.css?v=50',
-  './member-experience.css?v=3',
+  './style.css?v=58',
+  './community.css?v=1',
+  './member-experience.css?v=7',
   './site-config.js',
-  './script.js?v=49',
+  './script.js?v=58',
+  './community.js?v=2',
   './favicon.png',
   './manifest.webmanifest'
 ];
@@ -41,9 +49,10 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(async () => (
-        await caches.match('./login.html') || Response.error()
-      ))
+      fetch(event.request).catch(async () => {
+        const cachedPage = await caches.match(event.request, { ignoreSearch: true });
+        return cachedPage || await caches.match('./index.html') || await caches.match('./login.html') || Response.error();
+      })
     );
     return;
   }

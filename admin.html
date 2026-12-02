@@ -6,8 +6,8 @@
     <title>Admin Operations Console | Tim eFootball League</title>
     <meta name="description" content="Master administrative management console for Tim eFootball League. Live control over player accounts, matches, XP ratings, tournaments, and broadcast announcements.">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=50">
-    <link rel="stylesheet" href="admin.css?v=8">
+    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="admin.css?v=11">
 </head>
 <body class="admin-page">
     <!-- Top Announcement Bar (Preview / Live) -->
@@ -21,7 +21,7 @@
                     <img src="favicon.png" alt="Tim eFootball League" class="admin-brand-icon">
                     <div>
                         <span class="admin-brand-title">Tim eFootball League</span>
-                        <span class="admin-brand-subtitle">Master Operations Console</span>
+                        <span class="admin-brand-subtitle">League Admin Workspace</span>
                     </div>
                 </a>
                 <span class="admin-status-pill online" id="admin-status-indicator">
@@ -86,39 +86,51 @@
     <main class="admin-main">
         <div class="admin-container">
             <!-- Navigation Tabs Bar -->
-            <nav class="admin-tabs-nav" aria-label="Admin Navigation Tabs">
-                <button type="button" class="admin-tab is-active" data-tab="overview">
-                    <span class="tab-icon">📊</span> Overview
-                </button>
-                <button type="button" class="admin-tab" data-tab="users">
-                    <span class="tab-icon">👥</span> Players &amp; Accounts
-                </button>
-                <button type="button" class="admin-tab" data-tab="matches">
-                    <span class="tab-icon">⚔️</span> Matches &amp; Scores
-                </button>
-                <button type="button" class="admin-tab" data-tab="broadcast">
-                    <span class="tab-icon">📢</span> Live Broadcast Banner
-                </button>
-                <button type="button" class="admin-tab" data-tab="tournaments">
-                    <span class="tab-icon">🏆</span> Tournaments &amp; Events
-                </button>
-                <button type="button" class="admin-tab" data-tab="clubs">
-                    <span class="tab-icon">🛡️</span> Club Standings
-                </button>
-                <button type="button" class="admin-tab" data-tab="seasons">
-                    <span class="tab-icon">🏅</span> Seasons &amp; Hall of Fame
-                </button>
-                <button type="button" class="admin-tab" data-tab="bracket">
-                    <span class="tab-icon">👑</span> League Cup Bracket
-                </button>
+            <nav class="admin-tabs-nav" aria-label="Admin workspace">
+                <div class="admin-nav-group">
+                    <span class="admin-nav-group-label">Workspace</span>
+                    <button type="button" class="admin-tab is-active" data-tab="overview">
+                        <span class="tab-icon" aria-hidden="true">▦</span><span>Overview</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="users">
+                        <span class="tab-icon" aria-hidden="true">♙</span><span>Players &amp; accounts</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="matches">
+                        <span class="tab-icon" aria-hidden="true">⚔</span><span>Match review</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="feedback">
+                        <span class="tab-icon" aria-hidden="true">✉</span><span>Player feedback</span>
+                    </button>
+                </div>
+                <div class="admin-nav-group">
+                    <span class="admin-nav-group-label">Competitions</span>
+                    <button type="button" class="admin-tab" data-tab="tournaments">
+                        <span class="tab-icon" aria-hidden="true">🏆</span><span>Tournaments &amp; events</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="bracket">
+                        <span class="tab-icon" aria-hidden="true">👑</span><span>League Cup</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="clubs">
+                        <span class="tab-icon" aria-hidden="true">🛡</span><span>Club standings</span>
+                    </button>
+                    <button type="button" class="admin-tab" data-tab="seasons">
+                        <span class="tab-icon" aria-hidden="true">★</span><span>Seasons &amp; Hall of Fame</span>
+                    </button>
+                </div>
+                <div class="admin-nav-group">
+                    <span class="admin-nav-group-label">Site</span>
+                    <button type="button" class="admin-tab" data-tab="broadcast">
+                        <span class="tab-icon" aria-hidden="true">◉</span><span>Announcements</span>
+                    </button>
+                </div>
             </nav>
 
             <!-- TAB 1: OVERVIEW -->
             <section class="admin-tab-pane is-active" id="pane-overview">
                 <div class="admin-pane-header">
                     <div>
-                        <h2>System Command &amp; Live Stats</h2>
-                        <p>Real-time metrics from the live platform. All changes made in this console persist immediately to the database.</p>
+                        <h2>League overview</h2>
+                        <p>Manage players, match decisions, and competitions from one workspace. Changes are saved to the league database.</p>
                     </div>
                     <div class="admin-quick-actions">
                         <button type="button" class="admin-action-btn primary" id="btn-quick-new-user">+ Add Player</button>
@@ -225,7 +237,7 @@
                             <h3>Competition Control</h3>
                             <span class="admin-card-kicker">SITE CONTENT</span>
                         </div>
-                        <p class="admin-card-intro">Keep the public competition pages current with the events and cup information players use to plan their season.</p>
+                        <p class="admin-card-intro">The League Cup is a featured tournament: edit its event details first, then manage its bracket from the same competition workspace.</p>
                         <div class="admin-shortcut-grid">
                             <button type="button" class="admin-shortcut" id="btn-goto-tournaments">
                                 <span class="shortcut-mark">01</span>
@@ -395,7 +407,34 @@
                 </div>
             </section>
 
-            <!-- TAB 4: LIVE BROADCAST BANNER -->
+            <!-- TAB 4: PLAYER FEEDBACK -->
+            <section class="admin-tab-pane" id="pane-feedback">
+                <div class="admin-pane-header">
+                    <div>
+                        <h2>Player feedback inbox</h2>
+                        <p>Review private suggestions and bug reports from player profiles. Update a status to let each player know where their feedback stands.</p>
+                    </div>
+                    <button type="button" class="admin-action-btn secondary" id="refresh-profile-feedback">Refresh inbox</button>
+                </div>
+                <div class="admin-table-container">
+                    <table class="admin-table" id="profile-feedback-table">
+                        <thead>
+                            <tr>
+                                <th>Submitted</th>
+                                <th>Player</th>
+                                <th>Type</th>
+                                <th>Feedback</th>
+                                <th>Review status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="profile-feedback-tbody">
+                            <tr><td colspan="5" class="table-loading">Loading player feedback…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB 5: LIVE BROADCAST BANNER -->
             <section class="admin-tab-pane" id="pane-broadcast">
                 <div class="admin-pane-header">
                     <div>
@@ -509,11 +548,23 @@
             <section class="admin-tab-pane" id="pane-tournaments">
                 <div class="admin-pane-header">
                     <div>
-                        <h2>Tournaments &amp; Competition Content</h2>
-                        <p>Create, duplicate, and edit events, manage eligibility and registration windows, and review each roster before opening entries.</p>
+                        <h2>Tournaments &amp; events</h2>
+                        <p>Publish player-ready competitions, choose a format, manage entries, and connect the featured League Cup to its live bracket.</p>
                     </div>
                     <button type="button" class="admin-action-btn primary" id="btn-add-tournament">+ Add Tournament</button>
                 </div>
+
+                <section class="admin-cup-connection" aria-labelledby="admin-cup-connection-title">
+                    <div class="admin-cup-connection-copy">
+                        <span class="admin-card-kicker">FEATURED EVENT · PUBLIC CUP PAGE</span>
+                        <h3 id="admin-cup-connection-title">Loading League Cup event…</h3>
+                        <p id="admin-cup-connection-description">The featured tournament and its public bracket are managed together here.</p>
+                    </div>
+                    <div class="admin-cup-connection-actions">
+                        <button type="button" class="admin-action-btn primary" id="btn-tournaments-open-cup-bracket">Manage Cup bracket <span aria-hidden="true">→</span></button>
+                        <a class="admin-action-btn secondary" href="cup.html" target="_blank" rel="noopener noreferrer">Preview public Cup ↗</a>
+                    </div>
+                </section>
 
                 <div class="admin-cards-grid" id="tournaments-cards-grid">
                     <!-- Populated dynamically -->
@@ -551,8 +602,11 @@
 
             <section class="admin-tab-pane" id="pane-seasons">
                 <div class="admin-pane-header">
-                    <div><h2>Season archive &amp; Hall of Fame</h2><p>Publish past tournament winners and the last results for each season. Published entries appear on the public Rankings page.</p></div>
-                    <button type="button" class="admin-action-btn primary" id="btn-add-season">+ Add season record</button>
+                    <div><h2>Season archive &amp; Hall of Fame</h2><p>Add, edit, publish, or remove champion, runner-up, MVP, season story, and match-result records shown on the public Rankings page.</p></div>
+                    <div class="admin-quick-actions">
+                        <a class="admin-action-btn secondary" href="rankings.html#hall-of-fame" target="_blank" rel="noopener noreferrer">View public archive</a>
+                        <button type="button" class="admin-action-btn primary" id="btn-add-season">+ Add season record</button>
+                    </div>
                 </div>
                 <section class="admin-season-form-card" aria-labelledby="admin-season-form-title">
                     <h3 id="admin-season-form-title">Add a past season</h3>
@@ -589,6 +643,18 @@
                         <button type="button" class="admin-action-btn secondary" id="btn-reset-bracket-default">Build bracket from roster</button>
                     </div>
                 </div>
+
+                <section class="admin-cup-context" aria-label="League Cup event connection">
+                    <div>
+                        <span class="admin-card-kicker">CONNECTED TO THIS TOURNAMENT</span>
+                        <h3 id="admin-bracket-cup-title">Loading featured event…</h3>
+                        <p id="admin-bracket-cup-description">The League Cup page displays this event’s registration details and this bracket.</p>
+                    </div>
+                    <div class="admin-cup-context-actions">
+                        <button type="button" class="admin-action-btn secondary" id="btn-bracket-manage-cup">Edit tournament details</button>
+                        <a class="admin-action-btn secondary" href="cup.html" target="_blank" rel="noopener noreferrer">View public Cup ↗</a>
+                    </div>
+                </section>
 
                 <div class="admin-bracket-config">
                     <label for="bracket-entrant-count">Players to seed<input id="bracket-entrant-count" type="number" min="2" max="128" step="1" placeholder="All registered players"></label>
@@ -911,6 +977,55 @@
                         </label>
                     </div>
                 </div>
+                <fieldset class="tournament-format-library" id="tournament-format-presets">
+                    <legend>Start with a tournament format</legend>
+                    <p>Choose a structure to fill in a clear format and suggested rules. You can edit every field before publishing.</p>
+                    <div class="tournament-format-options">
+                        <button type="button" class="tournament-format-option" data-format-template="knockout" aria-pressed="false">
+                            <span class="format-option-icon" aria-hidden="true">♜</span>
+                            <strong>Knockout</strong>
+                            <small>Fast cup · winner advances</small>
+                        </button>
+                        <button type="button" class="tournament-format-option" data-format-template="groups" aria-pressed="false">
+                            <span class="format-option-icon" aria-hidden="true">▦</span>
+                            <strong>Groups + playoffs</strong>
+                            <small>Guaranteed group games</small>
+                        </button>
+                        <button type="button" class="tournament-format-option" data-format-template="league" aria-pressed="false">
+                            <span class="format-option-icon" aria-hidden="true">↔</span>
+                            <strong>Round-robin league</strong>
+                            <small>Everyone plays everyone</small>
+                        </button>
+                        <button type="button" class="tournament-format-option" data-format-template="swiss" aria-pressed="false">
+                            <span class="format-option-icon" aria-hidden="true">⇄</span>
+                            <strong>Swiss rounds</strong>
+                            <small>Pair by current record</small>
+                        </button>
+                        <button type="button" class="tournament-format-option" data-format-template="ladder" aria-pressed="false">
+                            <span class="format-option-icon" aria-hidden="true">↗</span>
+                            <strong>Open ladder</strong>
+                            <small>Flexible challenge window</small>
+                        </button>
+                    </div>
+                </fieldset>
+                <fieldset class="event-starter-library" id="tournament-event-starters" hidden>
+                    <legend>Quick-start event ideas</legend>
+                    <p>These create unpublished drafts with no invented dates or prizes. Add your schedule and details before publishing.</p>
+                    <div class="event-starter-options">
+                        <button type="button" class="event-starter-option" data-event-starter="midweek-blitz">
+                            <strong>Midweek Blitz</strong><small>One-night knockout cup</small>
+                        </button>
+                        <button type="button" class="event-starter-option" data-event-starter="rising-stars">
+                            <strong>Rising Stars Cup</strong><small>Development-player qualifier</small>
+                        </button>
+                        <button type="button" class="event-starter-option" data-event-starter="cross-platform">
+                            <strong>Cross-Platform Showcase</strong><small>Groups into playoffs</small>
+                        </button>
+                        <button type="button" class="event-starter-option" data-event-starter="golden-boot">
+                            <strong>Golden Boot Challenge</strong><small>Verified scoring challenge</small>
+                        </button>
+                    </div>
+                </fieldset>
                 <div class="form-row">
                     <div class="form-field">
                         <label for="t-event-type">Event type
@@ -921,6 +1036,13 @@
                             <option value="League Season"></option>
                             <option value="Groups + Knockout"></option>
                             <option value="Swiss Challenge"></option>
+                            <option value="Rising Players Cup"></option>
+                            <option value="Rivalry Ladder"></option>
+                            <option value="Community Challenge"></option>
+                            <option value="Golden Boot Challenge"></option>
+                            <option value="Cross-Platform Showcase"></option>
+                            <option value="Weekend Blitz"></option>
+                            <option value="Open Qualifier"></option>
                             <option value="Friendly Showdown"></option>
                         </datalist>
                     </div>
@@ -1014,6 +1136,7 @@
                         <span class="switch-slider"></span>
                         <strong>Feature this event as the League Cup</strong>
                     </label>
+                    <small class="field-hint">Connects this tournament’s registration details to the public Cup page and its bracket controls.</small>
                 </div>
                 <section class="tournament-live-preview" aria-label="Tournament event preview">
                     <span>PLAYER PAGE PREVIEW</span>
@@ -1069,6 +1192,6 @@
     <!-- Toast Notification Overlay -->
     <div class="admin-toast-container" id="admin-toast-container" aria-live="polite"></div>
 
-    <script src="admin.js?v=52" defer></script>
+    <script src="admin.js?v=54" defer></script>
 </body>
 </html>

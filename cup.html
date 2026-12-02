@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b2042">
     <meta name="description" content="See the admin-published Tim eFootball League Cup event, registration status, and read-only knockout bracket.">
     <title>League Cup | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=50">
+    <link rel="stylesheet" href="style.css?v=58">
     <script src="site-config.js"></script>
-    <script src="script.js?v=49" defer></script>
+    <script src="script.js?v=58" defer></script>
     <style>
         /* ─── League Cup Official Styles & Opening Indicators ─── */
         .cup-live-status {
@@ -67,6 +67,9 @@
         @keyframes cupDotPulse {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .status-dot-pulse { animation: none; }
         }
 
         /* Opening Schedule & Timeline Card */
@@ -249,7 +252,7 @@
         }
     </style>
 </head>
-<body class="cup-page">
+<body class="app-page cup-page">
     <header class="site-header">
         <div class="header-container">
             <a class="brand" href="index.html" aria-label="Tim eFootball League home">
@@ -272,6 +275,7 @@
                     <li><a href="rankings.html">Rankings</a></li>
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
+                    <li><a href="community.html">Community</a></li>
                     <li><a class="active" href="cup.html" aria-current="page">League Cup</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
                     <li class="nav-auth-item"><a href="signup.html">Create account</a></li>
@@ -528,6 +532,7 @@
                 <a href="tournaments.html">Tournaments</a>
                 <a href="rankings.html">Rankings</a>
                 <a href="matches.html">Matches</a>
+                <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
                 <a href="cup.html" aria-current="page">League Cup</a>
             </nav>

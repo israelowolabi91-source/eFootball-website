@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b1220">
     <title>My Profile | Tim eFootball League</title>
     <meta name="description" content="Your personal eFootball League dashboard — stats, match history, XP rating, rank, and account settings.">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=50">
-    <link rel="stylesheet" href="member-experience.css?v=2">
+    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="member-experience.css?v=7">
     <script src="site-config.js"></script>
-    <script src="script.js?v=49" defer></script>
+    <script src="script.js?v=58" defer></script>
     <style>
         /* ─── Profile page layout ─── */
         .profile-shell {
@@ -24,7 +24,7 @@
             min-height: 80vh;
         }
         @media (max-width: 860px) {
-            .profile-shell { grid-template-columns: 1fr; }
+            .profile-shell { grid-template-columns: minmax(0, 1fr); }
         }
 
         /* ─── Sidebar ─── */
@@ -32,6 +32,7 @@
             display: flex;
             flex-direction: column;
             gap: 16px;
+            min-width: 0;
         }
         .profile-card-main {
             background: linear-gradient(160deg, #0f2347 0%, #0b1a33 100%);
@@ -221,6 +222,7 @@
             display: flex;
             flex-direction: column;
             gap: 24px;
+            min-width: 0;
         }
         .profile-section-tabs {
             display: flex;
@@ -405,7 +407,7 @@
         @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
-<body class="records-page">
+<body class="app-page records-page">
     <header class="site-header">
         <div class="header-container">
             <a class="brand" href="index.html" aria-label="Tim eFootball League home">
@@ -428,6 +430,7 @@
                     <li><a href="rankings.html">Rankings</a></li>
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
+                    <li><a href="community.html">Community</a></li>
                     <li><a href="cup.html">League Cup</a></li>
                     <li class="nav-auth-item"><a class="active" href="profile.html" aria-current="page">My Profile</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
@@ -441,7 +444,7 @@
         </div>
     </header>
 
-    <main>
+    <main id="main-content">
         <div class="profile-shell" id="profile-shell">
             <div class="profile-loading" id="profile-loading">Loading your profile</div>
         </div>
@@ -458,6 +461,7 @@
                 <a href="tournaments.html">Tournaments</a>
                 <a href="rankings.html">Rankings</a>
                 <a href="matches.html">Matches</a>
+                <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
                 <a href="cup.html">League Cup</a>
                 <a href="profile.html#records">My records</a>
@@ -493,7 +497,8 @@
 
         const formatDate = (iso) => {
             if (!iso) return '';
-            return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+            const date = new Date(iso);
+            return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
         };
 
         // Normalize and optimize player photos for avatars. Accommodates any picture aspect ratio, orientation, or phone format.
@@ -631,12 +636,18 @@
         const renderProfile = async () => {
             try {
                 // Fetch all data in parallel
-                const [meRes, rankRes, matchRes] = await Promise.all([
+                const [meResult, rankResult, matchResult, feedbackResult] = await Promise.allSettled([
                     fetch('/api/me', { credentials: 'same-origin' }),
                     fetch('/api/me/rank', { credentials: 'same-origin' }),
-                    fetch('/api/me/matches', { credentials: 'same-origin' })
+                    fetch('/api/me/matches', { credentials: 'same-origin' }),
+                    fetch('/api/profile/feedback', { credentials: 'same-origin' })
                 ]);
+                const meRes = meResult.status === 'fulfilled' ? meResult.value : null;
+                const rankRes = rankResult.status === 'fulfilled' ? rankResult.value : null;
+                const matchRes = matchResult.status === 'fulfilled' ? matchResult.value : null;
+                const feedbackRes = feedbackResult.status === 'fulfilled' ? feedbackResult.value : null;
 
+                if (!meRes) throw new Error('Your profile could not be loaded. Please try again.');
                 if (meRes.status === 401) {
                     window.location.replace(profileLoginUrl());
                     return;
@@ -646,8 +657,47 @@
                 const me = await meRes.json();
                 if (!me.authenticated) { window.location.replace(profileLoginUrl()); return; }
 
-                const rankData = rankRes.ok ? await rankRes.json() : { rank: '–', total: '–', percentile: 50 };
-                const matchData = matchRes.ok ? await matchRes.json() : { matches: [] };
+                const rankData = rankRes?.ok ? await rankRes.json().catch(() => null) : null;
+                const matchData = matchRes?.ok ? await matchRes.json().catch(() => null) : null;
+                const feedbackData = feedbackRes?.ok ? await feedbackRes.json().catch(() => null) : null;
+                const hasMatchHistory = Array.isArray(matchData?.matches);
+                const hasFeedbackData = Array.isArray(feedbackData?.feedback);
+                let profileFeedback = hasFeedbackData ? feedbackData.feedback : [];
+                const feedbackStatusLabels = {
+                    received: 'Received',
+                    reviewing: 'Under review',
+                    planned: 'Planned',
+                    implemented: 'Implemented',
+                    'not-planned': 'Not planned'
+                };
+                const feedbackCategoryLabels = {
+                    suggestion: 'Feature idea',
+                    bug: 'Bug report',
+                    general: 'General feedback'
+                };
+                const renderFeedbackItems = (items) => items.length ? items.map((item) => {
+                    const status = Object.prototype.hasOwnProperty.call(feedbackStatusLabels, item.status) ? item.status : 'received';
+                    const category = Object.prototype.hasOwnProperty.call(feedbackCategoryLabels, item.category) ? item.category : 'general';
+                    const submittedAt = new Date(item.createdAt);
+                    const dateLabel = Number.isNaN(submittedAt.getTime()) ? 'Date unavailable' : submittedAt.toLocaleString();
+                    return `<article class="profile-feedback-entry">
+                        <div class="profile-feedback-entry-top">
+                            <span class="profile-feedback-category">${feedbackCategoryLabels[category]}</span>
+                            <span class="profile-feedback-status status-${status}">${feedbackStatusLabels[status]}</span>
+                        </div>
+                        <h4>${escapeHtml(item.title)}</h4>
+                        <p class="profile-feedback-message">${escapeHtml(item.message)}</p>
+                        <small>Submitted ${escapeHtml(dateLabel)}</small>
+                    </article>`;
+                }).join('') : '<p class="profile-feedback-empty">You have not sent any feedback yet. Your ideas and reports will appear here.</p>';
+                const feedbackListMarkup = hasFeedbackData
+                    ? renderFeedbackItems(profileFeedback)
+                    : '<p class="profile-feedback-empty" role="status">Your feedback could not be loaded. <button type="button" class="profile-inline-retry" data-profile-retry>Try again</button></p>';
+                const rankSummary = rankData
+                    && Number.isSafeInteger(rankData.rank)
+                    && Number.isSafeInteger(rankData.total)
+                    ? { rank: rankData.rank, total: rankData.total }
+                    : null;
 
                 const wins = Number(me.wins || 0);
                 const draws = Number(me.draws || 0);
@@ -676,9 +726,11 @@
                 const whatsappChallengeUrl = `https://wa.me/?text=${encodeURIComponent(`Challenge me on Tim eFootball League! Create an account or sign in, then send me a match invite: ${challengeLoginUrl.href}`)}`;
 
                 // Match history HTML
-                const matches = matchData.matches || [];
-                const matchHistoryHtml = matches.length === 0
-                    ? `<div class="match-history-empty">No matches found. <a href="matches.html">Challenge someone to get started →</a></div>`
+                const matches = hasMatchHistory ? matchData.matches : [];
+                const matchHistoryHtml = !hasMatchHistory
+                    ? `<div class="match-history-empty" role="status">Match history is temporarily unavailable. <button type="button" class="profile-inline-retry" id="profile-match-retry" data-profile-retry>Try again</button></div>`
+                    : matches.length === 0
+                        ? `<div class="match-history-empty">No matches yet. <a href="matches.html">Challenge someone to get started →</a></div>`
                     : matches.map(m => {
                         const scoreText = m.myScore != null ? `${m.myScore} – ${m.oppScore}` : '–';
                         const typeLabel = m.ranked ? 'Ranked' : 'Friendly';
@@ -701,7 +753,7 @@
                                     <small>${escapeHtml(typeLabel)} · ${escapeHtml(formatDate(m.scheduledAt || m.createdAt))} · ${escapeHtml(statusLabel)}</small>
                                 </div>
                                 <div class="match-score-display">
-                                    ${scoreText}
+                                    ${escapeHtml(scoreText)}
                                     <small>Score</small>
                                 </div>
                                 <div class="match-rating-change">
@@ -711,9 +763,58 @@
                             </div>
                         `;
                     }).join('');
+                const verifiedRankedMatches = matches
+                    .filter((match) => match.status === 'approved'
+                        && match.ranked
+                        && ['win', 'draw', 'loss'].includes(match.outcome))
+                    .sort((first, second) => {
+                        const firstDate = Date.parse(first.approvedAt || first.createdAt || '');
+                        const secondDate = Date.parse(second.approvedAt || second.createdAt || '');
+                        return (Number.isFinite(secondDate) ? secondDate : 0) - (Number.isFinite(firstDate) ? firstDate : 0);
+                    });
+                const recentForm = verifiedRankedMatches.slice(0, 5);
+                const streakOutcome = verifiedRankedMatches[0]?.outcome || '';
+                let streakCount = 0;
+                for (const match of verifiedRankedMatches) {
+                    if (match.outcome !== streakOutcome) break;
+                    streakCount += 1;
+                }
+                const streakNoun = streakOutcome === 'win'
+                    ? (streakCount === 1 ? 'win' : 'wins')
+                    : streakOutcome === 'draw'
+                        ? (streakCount === 1 ? 'draw' : 'draws')
+                        : (streakCount === 1 ? 'loss' : 'losses');
+                const formResultsHtml = recentForm.map((match) => {
+                    const outcomeNames = { win: 'Win', draw: 'Draw', loss: 'Loss' };
+                    const label = outcomeNames[match.outcome];
+                    const opponent = match.opponent?.gamerTag || 'Opponent';
+                    const date = formatDate(match.approvedAt || match.scheduledAt || match.createdAt);
+                    const description = `${label} vs ${opponent}${date ? ` · ${date}` : ''}`;
+                    return `<span class="profile-form-result form-${match.outcome}" role="listitem" aria-label="${escapeHtml(description)}" title="${escapeHtml(description)}">${match.outcome.charAt(0).toUpperCase()}</span>`;
+                }).join('');
+                const formGuideMarkup = `
+                    <section class="profile-form-card" aria-labelledby="profile-form-title">
+                        <div class="profile-form-heading">
+                            <div>
+                                <p class="profile-form-kicker">VERIFIED RANKED RESULTS</p>
+                                <h2 id="profile-form-title">Recent form</h2>
+                            </div>
+                            ${streakCount ? `<span class="profile-streak-badge${streakOutcome === 'win' ? ' has-win-streak' : ''}">🔥 ${streakCount} ${streakNoun}</span>` : ''}
+                        </div>
+                        ${recentForm.length
+                            ? `<div class="profile-form-results" role="list" aria-label="Your last five approved ranked results">${formResultsHtml}</div>`
+                            : `<p class="profile-form-empty">${hasMatchHistory ? 'Play an approved ranked match to start your form guide.' : 'Your recent form is temporarily unavailable.'}${hasMatchHistory ? '' : ' <button type="button" class="profile-inline-retry" id="profile-form-retry" data-profile-retry>Try again</button>'}</p>`}
+                        ${recentForm.length ? '<p class="profile-form-note">Your five latest approved ranked results.</p>' : ''}
+                    </section>
+                `;
 
                 // Render the full layout
                 shell.innerHTML = `
+                    <div class="profile-page-heading">
+                        <p>PLAYER DASHBOARD</p>
+                        <h1>My player profile</h1>
+                        <span>Your verified record, recent form, and match-ready details.</span>
+                    </div>
                     <aside class="profile-sidebar">
                         <div class="profile-card-main">
                             <div class="profile-avatar-lg${avatarUrl ? ' has-photo' : ''}${profileAwards.length ? ` profile-honored prize-effect-${['shine', 'pulse', 'sparkle'].includes(profileAwards[0].effect) ? profileAwards[0].effect : 'shine'}` : ''}" id="profile-avatar-lg">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(gamerTag)} profile photo">` : gamerTag.charAt(0).toUpperCase()}</div>
@@ -727,7 +828,7 @@
                                 <strong id="profile-elo">${rating.toLocaleString()}</strong>
                             </div>
                             <div class="profile-rank-badge">
-                                Global rank: <strong>#${rankData.rank}</strong> of ${rankData.total} players
+                                Global rank: ${rankSummary ? `<strong>#${rankSummary.rank}</strong> of ${rankSummary.total} players` : '<span class="profile-rank-unavailable">Unavailable</span>'}
                             </div>
                             <div class="elo-progress-track" style="margin-top:14px">
                                 <div class="elo-progress-fill" style="width:${eloPercent}%"></div>
@@ -749,13 +850,15 @@
                     <div class="profile-main">
                         <!-- Stats Overview -->
                         <div class="profile-section-tabs" role="tablist" aria-label="Profile sections">
-                            <button type="button" role="tab" data-profile-tab="overview">Overview</button>
-                            <button type="button" role="tab" data-profile-tab="match-history">Match history</button>
-                            <button type="button" role="tab" data-profile-tab="records">Records</button>
-                            <button type="button" role="tab" data-profile-tab="settings">Settings</button>
+                            <button id="profile-tab-overview" type="button" role="tab" aria-controls="profile-panel-overview profile-panel-quick-actions" data-profile-tab="overview">Overview</button>
+                            <button id="profile-tab-match-history" type="button" role="tab" aria-controls="profile-panel-match-history" data-profile-tab="match-history">Match history</button>
+                            <button id="profile-tab-records" type="button" role="tab" aria-controls="profile-panel-records" data-profile-tab="records">Records</button>
+                            <button id="profile-tab-feedback" type="button" role="tab" aria-controls="profile-panel-feedback" data-profile-tab="feedback">Feedback</button>
+                            <button id="profile-tab-settings" type="button" role="tab" aria-controls="profile-panel-settings" data-profile-tab="settings">Settings</button>
                         </div>
-                        <div class="profile-section-card" data-profile-panel="overview" role="tabpanel">
+                        <div class="profile-section-card" id="profile-panel-overview" data-profile-panel="overview" role="tabpanel" aria-labelledby="profile-tab-overview" tabindex="0">
                             ${profileProgress < profileSteps.length ? `<section class="profile-setup-card" aria-labelledby="profile-setup-title"><div><p class="eyebrow">PLAYER SETUP · ${profileProgress}/${profileSteps.length}</p><h3 id="profile-setup-title">Make your profile match-ready</h3><p>Help opponents and event organizers recognize you and coordinate match times.</p></div><div class="profile-setup-progress" role="progressbar" aria-valuenow="${profileProgress}" aria-valuemin="0" aria-valuemax="${profileSteps.length}" aria-label="Profile setup ${profileProgress} of ${profileSteps.length} complete"><i style="width:${profileProgress / profileSteps.length * 100}%"></i></div><ul><li class="${profileSteps[0] ? 'is-done' : ''}">Gamer tag</li><li class="${profileSteps[1] ? 'is-done' : ''}">Platform</li><li class="${profileSteps[2] ? 'is-done' : ''}">Time zone</li><li class="${profileSteps[3] ? 'is-done' : ''}">Player photo</li></ul><button type="button" class="profile-setup-action" data-open-profile-settings>Complete profile details <span aria-hidden="true">→</span></button></section>` : ''}
+                            ${formGuideMarkup}
                             <div class="profile-section-header">
                                 <h2>📈 Season performance</h2>
                                 <a href="profile.html#records">View verified record →</a>
@@ -789,7 +892,7 @@
                         </div>
 
                         <!-- Match History -->
-                        <div class="profile-section-card" data-profile-panel="match-history" role="tabpanel" hidden>
+                        <div class="profile-section-card" id="profile-panel-match-history" data-profile-panel="match-history" role="tabpanel" aria-labelledby="profile-tab-match-history" tabindex="0" hidden>
                             <div class="profile-section-header">
                                 <h2>⚔️ Match history <small style="font-size:0.75rem;color:#4a5568;font-weight:400">(last 50)</small></h2>
                                 <a href="matches.html">Find opponents →</a>
@@ -799,7 +902,7 @@
                             </div>
                         </div>
 
-                        <section class="profile-section-card" data-profile-panel="records" role="tabpanel" hidden>
+                        <section class="profile-section-card" id="profile-panel-records" data-profile-panel="records" role="tabpanel" aria-labelledby="profile-tab-records" tabindex="0" hidden>
                             <div class="profile-section-header">
                                 <h2>📋 Verified ranked record</h2>
                                 <span>Approved match data</span>
@@ -814,8 +917,43 @@
                             <p><a href="matches.html#fixtures">Review approved results →</a></p>
                         </section>
 
+                        <section class="profile-section-card profile-feedback-panel" id="profile-panel-feedback" data-profile-panel="feedback" role="tabpanel" aria-labelledby="profile-tab-feedback" tabindex="0" hidden>
+                            <div class="profile-section-header">
+                                <h2>Share feedback with the admins</h2>
+                                <span>Private to you and league administrators</span>
+                            </div>
+                            <p class="profile-feedback-intro">Have an idea, spotted a problem, or want to suggest an improvement? Send it here and track its review status from your profile.</p>
+                            <form class="profile-feedback-form" id="profile-feedback-form">
+                                <label for="profile-feedback-category">What is this about?
+                                    <select id="profile-feedback-category" name="category" required>
+                                        <option value="suggestion">Feature idea</option>
+                                        <option value="bug">Something is broken</option>
+                                        <option value="general">General feedback</option>
+                                    </select>
+                                </label>
+                                <label for="profile-feedback-title">Short title
+                                    <input id="profile-feedback-title" name="title" type="text" minlength="3" maxlength="100" required placeholder="A clear summary of your feedback">
+                                </label>
+                                <label for="profile-feedback-message">Your message
+                                    <textarea id="profile-feedback-message" name="message" rows="5" minlength="10" maxlength="1200" required placeholder="Tell us what you think would make the league better..."></textarea>
+                                </label>
+                                <div class="profile-feedback-form-footer">
+                                    <small id="profile-feedback-counter">0 / 1200</small>
+                                    <button type="submit" class="profile-feedback-submit" id="profile-feedback-submit">Send feedback</button>
+                                </div>
+                                <p class="profile-feedback-form-status" id="profile-feedback-form-status" role="status" aria-live="polite"></p>
+                            </form>
+                            <div class="profile-feedback-history">
+                                <div class="profile-feedback-history-heading">
+                                    <h3>Your submissions</h3>
+                                    <span id="profile-feedback-count">${profileFeedback.length} sent</span>
+                                </div>
+                                <div class="profile-feedback-list" id="profile-feedback-list" aria-live="polite">${feedbackListMarkup}</div>
+                            </div>
+                        </section>
+
                         <!-- Edit Profile -->
-                        <div class="profile-section-card" data-profile-panel="settings" role="tabpanel" hidden>
+                        <div class="profile-section-card" id="profile-panel-settings" data-profile-panel="settings" role="tabpanel" aria-labelledby="profile-tab-settings" tabindex="0" hidden>
                             <div class="profile-section-header">
                                 <h2>⚙️ Account settings</h2>
                             </div>
@@ -863,7 +1001,7 @@
                         </div>
 
                         <!-- Quick actions -->
-                        <div class="profile-section-card" data-profile-panel="overview" role="tabpanel">
+                        <div class="profile-section-card" id="profile-panel-quick-actions" data-profile-panel="overview" role="tabpanel" aria-labelledby="profile-tab-overview" tabindex="0">
                             <div class="profile-section-header" style="margin-bottom:14px">
                                 <h2>🚀 Quick actions</h2>
                             </div>
@@ -886,24 +1024,97 @@
                     profileTabs.forEach((tab) => {
                         const active = tab.dataset.profileTab === selected;
                         tab.setAttribute('aria-selected', String(active));
+                        tab.setAttribute('tabindex', active ? '0' : '-1');
                         tab.classList.toggle('is-active', active);
                     });
                     shell.querySelectorAll('[data-profile-panel]').forEach((panel) => {
                         panel.hidden = panel.dataset.profilePanel !== selected;
                     });
                 };
-                profileTabs.forEach((tab) => {
+                profileTabs.forEach((tab, index) => {
                     tab.addEventListener('click', () => {
                         selectProfileTab(tab.dataset.profileTab);
                         history.replaceState(null, '', `#${tab.dataset.profileTab}`);
                     });
+                    tab.addEventListener('keydown', (event) => {
+                        let nextIndex = index;
+                        if (event.key === 'ArrowRight') nextIndex = (index + 1) % profileTabs.length;
+                        else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + profileTabs.length) % profileTabs.length;
+                        else if (event.key === 'Home') nextIndex = 0;
+                        else if (event.key === 'End') nextIndex = profileTabs.length - 1;
+                        else return;
+                        event.preventDefault();
+                        const nextTab = profileTabs[nextIndex];
+                        selectProfileTab(nextTab.dataset.profileTab);
+                        history.replaceState(null, '', `#${nextTab.dataset.profileTab}`);
+                        nextTab.focus();
+                    });
                 });
                 selectProfileTab(location.hash.slice(1));
+                shell.querySelectorAll('[data-profile-retry]').forEach((button) => button.addEventListener('click', renderProfile));
                 shell.querySelectorAll('[data-open-profile-settings]').forEach((button) => button.addEventListener('click', () => {
                     selectProfileTab('settings');
                     history.replaceState(null, '', '#settings');
                     shell.querySelector('#edit-platform')?.focus();
                 }));
+
+                const feedbackForm = document.getElementById('profile-feedback-form');
+                const feedbackMessage = document.getElementById('profile-feedback-message');
+                const feedbackCounter = document.getElementById('profile-feedback-counter');
+                const feedbackFormStatus = document.getElementById('profile-feedback-form-status');
+                const feedbackSubmit = document.getElementById('profile-feedback-submit');
+                const updateFeedbackCounter = () => {
+                    if (feedbackCounter && feedbackMessage) feedbackCounter.textContent = `${feedbackMessage.value.length} / 1200`;
+                };
+                feedbackMessage?.addEventListener('input', updateFeedbackCounter);
+                feedbackForm?.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    const titleInput = document.getElementById('profile-feedback-title');
+                    const title = titleInput.value.trim();
+                    const message = feedbackMessage.value.trim();
+                    if (title.length < 3 || title.length > 100) {
+                        feedbackFormStatus.dataset.state = 'error';
+                        feedbackFormStatus.textContent = 'The title must be between 3 and 100 characters.';
+                        titleInput.focus();
+                        return;
+                    }
+                    if (message.length < 10 || message.length > 1200) {
+                        feedbackFormStatus.dataset.state = 'error';
+                        feedbackFormStatus.textContent = 'Your message must be between 10 and 1200 characters.';
+                        feedbackMessage.focus();
+                        return;
+                    }
+
+                    feedbackSubmit.disabled = true;
+                    feedbackFormStatus.dataset.state = '';
+                    feedbackFormStatus.textContent = 'Sending your feedback…';
+                    try {
+                        const response = await fetch('/api/profile/feedback', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({
+                                category: document.getElementById('profile-feedback-category').value,
+                                title,
+                                message
+                            })
+                        });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok) throw new Error(result.message || 'Your feedback could not be sent.');
+                        profileFeedback = [result.feedback, ...profileFeedback.filter((item) => item.id !== result.feedback.id)];
+                        document.getElementById('profile-feedback-list').innerHTML = renderFeedbackItems(profileFeedback);
+                        document.getElementById('profile-feedback-count').textContent = `${profileFeedback.length} sent`;
+                        feedbackForm.reset();
+                        updateFeedbackCounter();
+                        feedbackFormStatus.dataset.state = 'success';
+                        feedbackFormStatus.textContent = result.message || 'Your feedback was sent to the administrators.';
+                    } catch (error) {
+                        feedbackFormStatus.dataset.state = 'error';
+                        feedbackFormStatus.textContent = error.message;
+                    } finally {
+                        feedbackSubmit.disabled = false;
+                    }
+                });
 
                 // Logout handler
                 document.getElementById('profile-logout-btn')?.addEventListener('click', async () => {
@@ -1028,7 +1239,7 @@
                 });
 
             } catch (err) {
-                shell.innerHTML = `<div class="profile-loading" role="alert" style="color:#f87171">${escapeHtml(err.message)} <button type="button" id="profile-retry">Retry</button> <a href="${escapeHtml(profileLoginUrl())}" style="color:#f4b72f">Sign in →</a></div>`;
+                shell.innerHTML = `<div class="profile-loading" role="alert" style="color:#f87171"><div><h1>Profile unavailable</h1><p>${escapeHtml(err.message)}</p><button type="button" id="profile-retry">Retry</button> <a href="${escapeHtml(profileLoginUrl())}" style="color:#f4b72f">Sign in →</a></div></div>`;
                 document.getElementById('profile-retry')?.addEventListener('click', renderProfile);
             }
         };

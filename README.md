@@ -25,4 +25,14 @@ Keep `.env`, user data, and screenshots private; use persistent protected storag
 
 Live player rankings use verified player profiles (XP K=32; new profiles start at 1000). Only owner-approved ranked results change ratings and ranked W-D-L records; friendly matches do not. Homepage league totals, recent results, club standings, and personal season summaries are calculated from saved player profiles, approved match records, and administrator-published events. Empty states are shown when the database has no matching records.
 
-Administrators manage tournaments in the Tournaments & Events panel. Each event can define its type, format, platform, schedule, capacity, eligibility, prize breakdown, and event-specific rules. Drafts remain private until published; only published events appear in the public directory and accept registrations.
+Administrators manage competitions in one workspace. Tournament setup offers knockout, groups-to-playoffs, round-robin, Swiss, and ladder formats, plus quick-start event ideas that load as unpublished drafts. Add real dates and prize details before publishing; only published events appear in the public directory and accept registrations. The featured League Cup is the same tournament record shown on the public Cup page, with its bracket managed from the connected League Cup controls.
+
+## Profile feedback
+
+Signed-in players can privately send feature suggestions, bug reports, or general feedback from their profile and track each submission’s status. Administrators review submissions in the Player Feedback inbox and can mark them received, under review, planned, implemented, or not planned. Feedback is visible only to its sender and administrators.
+
+## Community sharing
+
+Verified members can share eFootball news, discussions, images, friendly/ranked match requests, and messages in the public community lobby. Community posts and chat show the member's gamer tag, not their email address. Members can remove their own posts, messages, and clips; administrators can moderate public community content. The lobby retains the latest 1,000 messages.
+
+Only a participant in a played match with an approved score can share one match clip for that match. Direct uploads accept MP4 or WebM up to 25 MB; external links must use HTTPS on YouTube, Twitch, Kick, TikTok, Instagram, Facebook, or X. Community images accept JPG, PNG, or WebP up to 5 MB. Uploaded media is stored in `COMMUNITY_MEDIA_DIR` (defaults to `data/community-media`), so configure this directory on persistent protected storage in production.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <title>Tim eFootball League | Tournaments, Rankings & Competitions</title>
 
@@ -44,10 +44,10 @@
 
     
     <!-- Main assets -->
-    <link rel="stylesheet" href="style.css?v=51">
-    <link rel="stylesheet" href="member-experience.css?v=2">
+    <link rel="stylesheet" href="style.css?v=58">
+    <link rel="stylesheet" href="member-experience.css?v=5">
     <script src="site-config.js"></script>
-    <script src="script.js?v=50" defer></script>
+    <script src="script.js?v=58" defer></script>
 
     <!-- Website structured data -->
     <script type="application/ld+json">
@@ -64,7 +64,7 @@
 </head>
 
 
-<body>
+<body class="app-page home-page">
     <header class="site-header">
         <div class="header-container">
             <a class="brand" href="index.html" aria-label="Tim eFootball League home">
@@ -89,6 +89,7 @@
                     <li><a href="rankings.html">Rankings</a></li>
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
+                    <li><a href="community.html">Community</a></li>
                     <li><a href="cup.html">League Cup</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
                     <li class="nav-auth-item"><a href="signup.html">Create account</a></li>
@@ -108,9 +109,9 @@
     <main class="app-shell home-shell">
         <section class="welcome-panel home-hero" aria-labelledby="welcome-title">
             <div class="home-hero-copy">
-                <p class="eyebrow"><span class="eyebrow-line"></span> Tim eFootball League</p>
-                <h1 id="welcome-title">Make your<br><em>next move.</em></h1>
-                <p class="welcome-copy">Find your next competition, challenge a player, and build your record one match at a time.</p>
+                <p class="eyebrow"><span class="eyebrow-line"></span> Official league hub</p>
+                <h1 id="welcome-title">Your next match. <em>Starts here.</em></h1>
+                <p class="welcome-copy">Find your event, challenge a rival, and build a verified record—all from one league hub.</p>
 
                 <a class="league-status" id="home-announcement" href="tournaments.html" aria-label="League announcement" hidden>
                     <span class="status-icon">⚡</span>
@@ -119,8 +120,8 @@
                 </a>
 
                 <div class="home-hero-actions">
-                    <a class="home-primary-action" href="tournaments.html">Find your tournament <span aria-hidden="true">↗</span></a>
-                    <a class="home-secondary-action" href="matches.html">Challenge a player</a>
+                    <a class="home-primary-action" href="tournaments.html">Explore tournaments <span aria-hidden="true">↗</span></a>
+                    <a class="home-secondary-action" href="matches.html">Open Match Centre</a>
                 </div>
 
                 <div class="welcome-stats" aria-label="Live league totals">
@@ -131,6 +132,10 @@
             </div>
 
             <div class="home-hero-visual" aria-label="Tim eFootball League crest on the pitch">
+                <div class="hero-visual-topbar">
+                    <span><i aria-hidden="true"></i> LEAGUE HUB</span>
+                    <span>EST. 2026</span>
+                </div>
                 <div class="hero-pitch-lines" aria-hidden="true"></div>
                 <span class="hero-orbit hero-orbit-one" aria-hidden="true"></span>
                 <span class="hero-orbit hero-orbit-two" aria-hidden="true"></span>
@@ -140,8 +145,22 @@
                     <span class="hero-crest-star" aria-hidden="true">✦</span>
                 </div>
                 <p class="hero-visual-kicker">YOUR SEASON STARTS HERE</p>
-                <p class="hero-visual-copy">Real players. Real matches.<br><strong>Your story on the leaderboard.</strong></p>
+                <p class="hero-visual-copy">Compete in tournaments.<br><strong>Climb with every result.</strong></p>
                 <a class="hero-visual-link" href="rankings.html">See the verified rankings <span aria-hidden="true">→</span></a>
+            </div>
+        </section>
+
+        <section class="home-launcher" aria-label="League shortcuts">
+            <div class="home-launcher-heading">
+                <span class="home-launcher-kicker"><i aria-hidden="true"></i> Quick access</span>
+                <span class="home-launcher-caption">Your league, one tap away</span>
+            </div>
+            <div class="quick-actions" id="quick-actions" aria-label="Quick actions">
+                <a href="matches.html"><span>⚔️</span> Match Centre</a>
+                <a href="cup.html"><span>👑</span> League Cup</a>
+                <a href="tournaments.html"><span>🏆</span> Tournaments</a>
+                <a href="rankings.html"><span>📊</span> Rankings</a>
+                <a href="play.html"><span>⚽</span> Tactics Lab</a>
             </div>
         </section>
 
@@ -149,7 +168,7 @@
             <div class="dashboard-heading">
                 <div>
                     <p class="eyebrow"><span class="eyebrow-line"></span> League dashboard</p>
-                    <h1 id="dashboard-title">Your competitive overview.</h1>
+                    <h2 id="dashboard-title">Your competitive overview.</h2>
                     <p class="dashboard-subtitle">Your account activity and verified league information.</p>
                 </div>
                 <div class="dashboard-tools">
@@ -210,14 +229,6 @@
                     <div id="home-recent-results"><p>No approved results have been recorded yet.</p></div>
                 </article>
             </div>
-
-            <div class="quick-actions" id="quick-actions" aria-label="Quick actions">
-                <a href="matches.html"><span>⚔️</span> Match Centre</a>
-                <a href="cup.html"><span>👑</span> League Cup</a>
-                <a href="tournaments.html"><span>🏆</span> Find a tournament</a>
-                <a href="rankings.html"><span>📊</span> Check rankings</a>
-                <a href="play.html"><span>⚽</span> Pitch &amp; Tactics</a>
-            </div>
         </section>
 
         <section class="clubs-showcase" aria-labelledby="clubs-showcase-title">
@@ -244,9 +255,20 @@
             <div class="onboarding-mascot-stage">
                 <span class="onboarding-mascot-spark spark-one" aria-hidden="true">✦</span>
                 <span class="onboarding-mascot-spark spark-two" aria-hidden="true">✧</span>
-                <div class="onboarding-mascot" id="onboarding-mascot" role="img" aria-label="Kicki, a friendly animated Tim eFootball League football guide">
+                <button class="onboarding-mascot" id="onboarding-mascot" type="button" aria-label="Kicki, your football guide. Activate for a cheer." aria-describedby="mascot-interaction-status">
                     <span class="mascot-shadow"></span>
                     <svg class="mascot-svg" viewBox="0 0 220 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="kicki-jersey-gradient" x1="0" x2="1" y1="0" y2="1">
+                                <stop offset="0" stop-color="#ffe17a"/>
+                                <stop offset="0.52" stop-color="#f4b72f"/>
+                                <stop offset="1" stop-color="#d88a17"/>
+                            </linearGradient>
+                            <radialGradient id="kicki-face-gradient" cx="30%" cy="24%" r="80%">
+                                <stop offset="0" stop-color="#fff"/>
+                                <stop offset="1" stop-color="#e7edf5"/>
+                            </radialGradient>
+                        </defs>
                         <path class="mascot-scarf-tail" d="M145 119c24 8 36 21 43 39l-17 8c-8-15-17-24-31-30z" fill="#173965"/>
                         <path d="m69 126 83-9 6 17-88 11z" fill="#f4b72f" stroke="#ffe29a" stroke-width="3"/>
                         <path d="m79 128 16 2-2 22-16-2zm39-2 16-2-2 22-16 2z" fill="#173965"/>
@@ -257,24 +279,34 @@
                         <path d="m91 193-5 28" stroke="#f4b72f" stroke-linecap="round" stroke-width="15"/>
                         <path d="m131 193 7 28" stroke="#f4b72f" stroke-linecap="round" stroke-width="15"/>
                         <path d="M76 214h20m41 0h20" stroke="#f9d36c" stroke-linecap="round" stroke-width="12"/>
-                        <path d="M67 105c0-27 19-47 43-47s43 20 43 47v75c0 10-8 18-18 18H85c-10 0-18-8-18-18z" fill="#f4b72f"/>
+                        <path d="M67 105c0-27 19-47 43-47s43 20 43 47v75c0 10-8 18-18 18H85c-10 0-18-8-18-18z" fill="url(#kicki-jersey-gradient)"/>
                         <path d="M67 131h86v47c0 11-8 20-19 20H86c-11 0-19-9-19-20z" fill="#f7f8fb"/>
+                        <path d="M76 117c8-17 18-23 34-24" fill="none" stroke="#fff4ce" stroke-linecap="round" stroke-width="5" opacity=".58"/>
                         <path d="M101 137h18v31h-18z" fill="#173965"/>
                         <path d="M76 180h68" stroke="#dce6f2" stroke-width="4"/>
                         <text x="110" y="165" fill="#173965" font-family="Arial, sans-serif" font-size="20" font-weight="900" text-anchor="middle">24</text>
-                        <circle cx="110" cy="93" r="48" fill="#fffdf7" stroke="#d9e1ec" stroke-width="3"/>
+                        <path d="M77 76c8-15 20-23 34-24" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5" opacity=".85"/>
+                        <circle cx="110" cy="93" r="48" fill="url(#kicki-face-gradient)" stroke="#d9e1ec" stroke-width="3"/>
                         <path d="m110 77 13 9-5 15h-16l-5-15zm-13 9-14-3-9 12 8 13 17-7m29-15 15-3 10 12-9 13-17-7m-28 3-8 14 7 13h16l7-13-8-14m-3 29v15m-40-32-12 6m94-6 12 6" fill="#0d2546" stroke="#0d2546" stroke-linejoin="round" stroke-width="3"/>
                         <g class="mascot-eyes">
-                            <ellipse cx="95" cy="91" rx="4" ry="6" fill="#0d2546"/>
-                            <ellipse cx="125" cy="91" rx="4" ry="6" fill="#0d2546"/>
+                            <ellipse cx="95" cy="91" rx="7" ry="9" fill="#fff" stroke="#0d2546" stroke-width="2"/>
+                            <ellipse cx="125" cy="91" rx="7" ry="9" fill="#fff" stroke="#0d2546" stroke-width="2"/>
+                            <g class="mascot-pupils">
+                                <ellipse cx="95" cy="92" rx="3.3" ry="5" fill="#0d2546"/>
+                                <ellipse cx="125" cy="92" rx="3.3" ry="5" fill="#0d2546"/>
+                                <circle cx="94" cy="90" r="1.2" fill="#fff"/>
+                                <circle cx="124" cy="90" r="1.2" fill="#fff"/>
+                            </g>
                         </g>
+                        <path d="M79 225h27c2 6-1 11-8 11H79c-6 0-8-6-3-11zm39 0h27c7 2 9 8 4 11h-22c-6 0-9-5-9-11z" fill="#10294b" stroke="#f4b72f" stroke-width="3"/>
                         <path class="mascot-smile" d="M99 108q11 10 22 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
                         <path class="mascot-brow mascot-brow-left" d="M86 73q9-7 18 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
                         <path class="mascot-brow mascot-brow-right" d="M118 73q9-7 18 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
                     </svg>
                     <span class="mascot-crest"><img src="favicon.png" alt=""></span>
                     <span class="mascot-speech-mark" aria-hidden="true">✦</span>
-                </div>
+                </button>
+                <p id="mascot-interaction-status" class="sr-only" aria-live="polite"></p>
                 <p class="mascot-stage-caption">KICKI <span>·</span> YOUR LEAGUE GUIDE</p>
             </div>
             <div class="onboarding-copy">
@@ -382,6 +414,7 @@
                 <a href="tournaments.html">Tournaments</a>
                 <a href="rankings.html">Rankings</a>
                 <a href="matches.html">Matches</a>
+                <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
                 <a href="cup.html">League Cup</a>
                 <a href="profile.html#records">Records</a>

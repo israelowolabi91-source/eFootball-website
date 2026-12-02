@@ -1,6 +1,6 @@
 # Cloud Deployment Guide: Tim eFootball League
 
-This platform is containerized and pre-configured for cloud deployment with persistent disk support for the SQLite database (`efootball.sqlite`), match records, and uploaded screenshots.
+This platform is containerized and pre-configured for cloud deployment with persistent disk support for the SQLite database (`efootball.sqlite`), match records, uploaded screenshots, and community media.
 
 ---
 
@@ -57,6 +57,7 @@ Railway supports our [`Dockerfile`](./Dockerfile) and [`Procfile`](./Procfile).
 | `NODE_ENV` | `production` | Enables optimized production caching & performance |
 | `PORT` | Set automatically by cloud host | Listening port |
 | `DATA_DIR` | `/var/data` or `/app/data` | Path to persistent disk for SQLite & match data |
+| `COMMUNITY_MEDIA_DIR` | Defaults to `${DATA_DIR}/community-media` | Persistent private storage for community images and uploaded match clips |
 | `BASE_URL` | `https://your-domain.com` | Public canonical URL for OAuth & email links |
 | `OWNER_EMAIL` | Set in hosting environment | Master administrative user email |
 | `OWNER_REVIEW_TOKEN` | 64-char hex token | Secret master key for Admin Console operations |

@@ -11,6 +11,7 @@ const { rateLimit } = require('express-rate-limit');
 const nodemailer = require('nodemailer');
 const { OAuth2Client } = require('google-auth-library');
 const LEAGUE_CONFIG = require('./site-config');
+const { createApprovedMatchEmail } = require('./match-approval-email');
 
 const app = express();
 app.disable('x-powered-by');
@@ -24,6 +25,7 @@ const DATABASE_FILE = process.env.DATABASE_FILE || path.join(DATA_DIR, 'efootbal
 const MATCHES_FILE = process.env.MATCHES_FILE || path.join(DATA_DIR, 'challenges.json');
 const EVIDENCE_DIR = process.env.MATCH_EVIDENCE_DIR || path.join(DATA_DIR, 'match-evidence');
 const PROFILE_PHOTO_DIR = process.env.PROFILE_PHOTO_DIR || path.join(DATA_DIR, 'player-photos');
+const COMMUNITY_MEDIA_DIR = process.env.COMMUNITY_MEDIA_DIR || path.join(DATA_DIR, 'community-media');
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const OWNER_EMAIL = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
 const OWNER_REVIEW_TOKEN = String(process.env.OWNER_REVIEW_TOKEN || '');
@@ -50,6 +52,7 @@ if (!fs.existsSync(MATCHES_FILE)) {
 }
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true, mode: 0o700 });
 fs.mkdirSync(PROFILE_PHOTO_DIR, { recursive: true, mode: 0o700 });
+fs.mkdirSync(COMMUNITY_MEDIA_DIR, { recursive: true, mode: 0o700 });
 
 const database = new Database(DATABASE_FILE);
 database.pragma('journal_mode = WAL');
@@ -109,6 +112,56 @@ database.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_match_chat_match_created
     ON match_chat_messages (match_id, created_at);
+  CREATE TABLE IF NOT EXISTS community_posts (
+    id TEXT PRIMARY KEY,
+    author_email TEXT NOT NULL COLLATE NOCASE,
+    post_type TEXT NOT NULL CHECK (post_type IN ('news', 'discussion', 'looking-friendly', 'looking-ranked')),
+    message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 1200),
+    image_file TEXT,
+    image_content_type TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_community_posts_created
+    ON community_posts (created_at DESC);
+  CREATE TABLE IF NOT EXISTS community_chat_messages (
+    id TEXT PRIMARY KEY,
+    sender_email TEXT NOT NULL COLLATE NOCASE,
+    message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_community_chat_created
+    ON community_chat_messages (created_at DESC);
+  CREATE TABLE IF NOT EXISTS community_match_clips (
+    id TEXT PRIMARY KEY,
+    match_id TEXT NOT NULL,
+    uploader_email TEXT NOT NULL COLLATE NOCASE,
+    file_name TEXT,
+    content_type TEXT,
+    external_url TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (match_id, uploader_email),
+    CHECK (
+      (file_name IS NOT NULL AND content_type IS NOT NULL AND external_url IS NULL) OR
+      (file_name IS NULL AND content_type IS NULL AND external_url IS NOT NULL)
+    )
+  );
+  CREATE INDEX IF NOT EXISTS idx_community_match_clips_created
+    ON community_match_clips (created_at DESC);
+  CREATE TABLE IF NOT EXISTS profile_feedback (
+    id TEXT PRIMARY KEY,
+    sender_email TEXT NOT NULL COLLATE NOCASE,
+    category TEXT NOT NULL CHECK (category IN ('suggestion', 'bug', 'general')),
+    title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 100),
+    message TEXT NOT NULL CHECK (length(message) BETWEEN 10 AND 1200),
+    status TEXT NOT NULL DEFAULT 'received'
+      CHECK (status IN ('received', 'reviewing', 'planned', 'implemented', 'not-planned')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_profile_feedback_sender_created
+    ON profile_feedback (sender_email, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_profile_feedback_created
+    ON profile_feedback (created_at DESC);
 `);
 const selectSiteContent = database.prepare('SELECT content_json FROM site_content WHERE key = ?');
 const upsertSiteContent = database.prepare(`
@@ -511,6 +564,30 @@ const matchParticipants = (match, users) => ({
   challenger: users[match.challengerEmail],
   opponent: users[match.opponentEmail]
 });
+const isPublicPlayedMatch = (match) => Boolean(
+  match?.status === 'approved' &&
+  Number.isSafeInteger(match.result?.challengerScore) &&
+  Number.isSafeInteger(match.result?.opponentScore) &&
+  !match.result?.walkoverWinner &&
+  match.result?.approvedBy !== 'system:walkover'
+);
+const authorizeApprovedMatchClip = (req, res, next) => {
+  const users = readUsers();
+  const user = findSessionUser(req, users);
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in with a verified account to share a clip.' });
+  const match = readMatches()[req.params.id];
+  if (!match) return res.status(404).json({ message: 'Match not found.' });
+  if (!isPublicPlayedMatch(match)) return res.status(409).json({ message: 'Clips can only be shared for played matches with approved results.' });
+  if (![match.challengerEmail, match.opponentEmail].some((email) => String(email || '').toLowerCase() === user.email.toLowerCase())) {
+    return res.status(403).json({ message: 'Only a player in this approved match can share its clip.' });
+  }
+  req.communityClipUser = user;
+  req.communityClipMatch = match;
+  next();
+};
+const isCommunityModerator = (user) => Boolean(
+  user && (user.role === 'admin' || (OWNER_EMAIL && user.email.toLowerCase() === OWNER_EMAIL))
+);
 const publicMatch = (match, currentEmail, users, canReport = false) => {
   const { challenger, opponent } = matchParticipants(match, users);
   if (!challenger || !opponent) return null;
@@ -725,18 +802,61 @@ const formatMatchTime = (value, timeZone) => new Date(value).toLocaleString('en-
 });
 const privateMatchUrl = (matchId, token) =>
   `${BASE_URL}/matches.html?match=${encodeURIComponent(matchId)}&access=${encodeURIComponent(token)}#challenges`;
-const notifyMatchParticipant = async (match, recipient, { subject, title, message }) => {
+const notifyMatchParticipant = async (match, recipient, { subject, title, message, renderEmail }) => {
   const token = createToken();
-  await sendEmail({
-    to: recipient.email,
-    subject,
-    html: emailLayout(title, message, privateMatchUrl(match.id, token), 'Open private match link', recipient.firstName, 'This private link expires in 180 days. Do not forward it; it grants access to this match only.')
-  });
-  match.accessTokens ||= {};
-  match.accessTokens[recipient.email] = { tokenHash: hashToken(token), expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000 };
+  const link = privateMatchUrl(match.id, token);
+  const email = renderEmail
+    ? renderEmail(link)
+    : {
+        subject,
+        html: emailLayout(title, message, link, 'Open private match link', recipient.firstName, 'This private link expires in 180 days. Do not forward it; it grants access to this match only.')
+      };
+  const emailRole = recipient.email === match.challengerEmail ? 'challenger' : 'opponent';
   match.emailStatus ||= {};
-  match.emailStatus[recipient.email === match.challengerEmail ? 'challenger' : 'opponent'] = 'sent';
-  return true;
+  try {
+    await sendEmail({ to: recipient.email, ...email });
+    match.accessTokens ||= {};
+    match.accessTokens[recipient.email] = { tokenHash: hashToken(token), expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000 };
+    match.emailStatus[emailRole] = 'sent';
+    return true;
+  } catch (error) {
+    match.emailStatus[emailRole] = 'failed';
+    throw error;
+  }
+};
+const notifyApprovedMatchParticipants = async (match, users) => {
+  const challenger = users[match.challengerEmail];
+  const opponent = users[match.opponentEmail];
+  if (!challenger || !opponent) return false;
+
+  const winner = match.result?.walkoverWinner ? users[match.result.walkoverWinner] : null;
+  const outcomeNote = winner ? `A walkover was recorded for ${winner.gamerTag}.` : '';
+  const notifications = await Promise.all([challenger, opponent].map(async (recipient) => {
+    try {
+      return await notifyMatchParticipant(match, recipient, {
+        renderEmail: (link) => createApprovedMatchEmail({
+          baseUrl: BASE_URL,
+          recipientName: recipient.firstName,
+          recipientEmail: recipient.email,
+          challengerEmail: match.challengerEmail,
+          challengerTag: challenger.gamerTag,
+          opponentTag: opponent.gamerTag,
+          challengerScore: match.result.challengerScore,
+          opponentScore: match.result.opponentScore,
+          ranked: match.ranked === true,
+          ratingChanges: match.result.ratingChanges,
+          farmCapApplied: Boolean(match.result.farmCapApplied),
+          approvedAt: match.result.approvedAt,
+          outcomeNote,
+          link
+        })
+      });
+    } catch (error) {
+      console.error(`Approved match email failed for match ${match.id} to ${recipient.email}:`, error);
+      return false;
+    }
+  }));
+  return notifications.every(Boolean);
 };
 const requireUser = (req, res) => {
   const user = authenticatedUser(req);
@@ -760,10 +880,9 @@ const verifyPassword = async (password, storedHash) => {
   return crypto.timingSafeEqual(Buffer.from(key, 'hex'), derivedKey);
 };
 
-const smtpReady = Boolean(process.env.BREVO_API_KEY);
-const mailer = smtpReady
+const brevoMailer = process.env.BREVO_API_KEY
   ? {
-      sendMail: async ({ from, to, subject, html }) => {
+      sendMail: async ({ from, to, subject, html, text }) => {
         const senderEmail =
           process.env.BREVO_SENDER_EMAIL ||
           String(from || '').replace(/^.*<|>.*$/g, '').trim();
@@ -779,7 +898,8 @@ const mailer = smtpReady
             sender: { name: 'Tim eFootball League', email: senderEmail },
             to: recipients,
             subject,
-            htmlContent: html
+            htmlContent: html,
+            ...(text ? { textContent: text } : {})
           }),
           signal: AbortSignal.timeout(15000)
         });
@@ -790,31 +910,50 @@ const mailer = smtpReady
       }
     }
   : null;
+const smtpUser = String(process.env.SMTP_USER || '').trim();
+const smtpPass = String(process.env.SMTP_PASS || '');
+const smtpHost = String(process.env.SMTP_HOST || (smtpUser.toLowerCase().endsWith('@gmail.com') ? 'smtp.gmail.com' : '')).trim();
+const smtpPort = Number(process.env.SMTP_PORT || 465);
+const smtpSecure = process.env.SMTP_SECURE
+  ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
+  : smtpPort === 465;
+const smtpMailer = smtpHost && smtpUser && smtpPass && Number.isInteger(smtpPort) && smtpPort > 0 && smtpPort <= 65535
+  ? nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      auth: { user: smtpUser, pass: smtpPass }
+    })
+  : null;
+const mailer = brevoMailer || smtpMailer;
 
-const sendEmail = async ({ to, subject, html }) => {
+const sendEmail = async ({ to, subject, html, text }) => {
   if (!mailer) {
-    throw new Error('SMTP email delivery is not configured.');
+    throw new Error('Email delivery is not configured. Set BREVO_API_KEY or SMTP_HOST, SMTP_USER, and SMTP_PASS.');
   }
 
   await mailer.sendMail({
     from: process.env.SMTP_FROM || process.env.SMTP_USER,
     to,
     subject,
-    html
+    html,
+    text
   });
 };
 
+const emailLogoUrl = `${BASE_URL.replace(/\/+$/, '')}/favicon.png`;
 const emailLayout = (title, message, link, actionLabel, firstName = '', linkNote = 'This link expires in 30 minutes. If you did not request this, you can ignore this email.') => `
   <div style="margin:0;padding:28px 12px;background:#eef2f7;font-family:Arial,Helvetica,sans-serif;color:#15243b">
     <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #dce4ee;border-radius:16px;overflow:hidden">
       <div style="padding:24px 28px;background:#071a31;color:#fff;border-bottom:4px solid #f4b72f">
+        <img src="${escapeHtml(emailLogoUrl)}" width="48" height="48" alt="Tim eFootball League logo" style="display:block;width:48px;height:48px;margin:0 0 14px;border:2px solid #f4b72f;border-radius:13px;background:#10294b">
         <p style="margin:0;color:#f4c85e;font-size:11px;font-weight:bold;letter-spacing:2px">TIM EFOOTBALL LEAGUE</p>
         <h1 style="margin:12px 0 0;font-size:25px;line-height:1.25;color:#fff">${escapeHtml(title)}</h1>
       </div>
       <div style="padding:28px">
         <p style="margin:0 0 18px;font-size:16px;line-height:1.7">${firstName ? `Hi ${escapeHtml(firstName)}, ` : ''}${escapeHtml(message)}</p>
         <div style="margin:22px 0;padding:17px 18px;background:#f5f8fc;border:1px solid #e2e9f2;border-radius:10px">
-          <p style="margin:0;color:#52647c;font-size:13px;line-height:1.6"><strong style="color:#15243b">Next step</strong><br>Open your private match page to review the details and respond to the invitation.</p>
+          <p style="margin:0;color:#52647c;font-size:13px;line-height:1.6"><strong style="color:#15243b">Next step</strong><br>Use the button below to continue securely.</p>
         </div>
         <p style="margin:25px 0;text-align:center"><a href="${escapeHtml(link)}" style="display:inline-block;padding:15px 24px;background:#f4b72f;color:#07152d;text-decoration:none;font-weight:bold;font-size:15px;border-radius:8px">${escapeHtml(actionLabel)}</a></p>
         <p style="margin:0;color:#66758a;font-size:12px;line-height:1.65">${escapeHtml(linkNote)}</p>
@@ -870,12 +1009,40 @@ const playerReportRateLimit = rateLimit({
   legacyHeaders: false,
   message: { message: 'You have reached the daily limit for player reports. Contact an administrator if this is urgent.' }
 });
+const profileFeedbackRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You have reached the feedback submission limit. Please try again later.' }
+});
 const matchChatRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 50,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'You are sending messages too quickly. Try again in a few minutes.' }
+});
+const communityPostRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You have reached the community posting limit. Try again later.' }
+});
+const communityChatRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 50,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You are sending messages too quickly. Try again in a few minutes.' }
+});
+const communityClipRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You have reached the clip sharing limit. Try again later.' }
 });
 const adminLoginRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -1162,6 +1329,7 @@ app.get('/api/me', (req, res) => {
   const isAdmin = Boolean(user.role === 'admin' || isOwner);
   res.json({
     authenticated: true,
+    id: user.id,
     name: user.firstName || user.name,
     firstName: user.firstName || user.name,
     gamerName: user.gamerTag || user.gamerName,
@@ -1175,6 +1343,7 @@ app.get('/api/me', (req, res) => {
     losses: user.losses,
     rankedMatches: user.rankedMatches,
     rating: user.rating,
+    awards: publicAwards(user),
     role: user.role || (isAdmin ? 'admin' : 'user'),
     isAdmin,
     isOwner
@@ -1223,6 +1392,7 @@ app.get('/api/me/matches', (req, res) => {
         ranked: m.ranked,
         scheduledAt: m.scheduledAt,
         createdAt: m.createdAt,
+        approvedAt: m.result?.approvedAt || null,
         role: isChallenger ? 'challenger' : 'opponent',
         opponent: opponent ? { gamerTag: opponent.gamerTag, rating: opponent.rating, avatarUrl: publicMatchProfile(opponent).avatarUrl } : { gamerTag: 'Unknown', rating: null, avatarUrl: null },
         outcome,
@@ -1232,6 +1402,40 @@ app.get('/api/me/matches', (req, res) => {
       };
     });
   res.json({ ok: true, matches: myMatches });
+});
+
+app.get('/api/me/community/matches', (req, res) => {
+  const users = readUsers();
+  const user = findSessionUser(req, users);
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to share a match clip.' });
+  const clipsForUser = database.prepare('SELECT id, match_id, file_name, external_url FROM community_match_clips WHERE uploader_email = ?');
+  const clipsByMatch = new Map(clipsForUser.all(user.email).map((clip) => [clip.match_id, clip]));
+  const matches = Object.values(readMatches())
+    .filter((match) => isPublicPlayedMatch(match) && [match.challengerEmail, match.opponentEmail].some((email) => String(email || '').toLowerCase() === user.email.toLowerCase()))
+    .sort((a, b) => Date.parse(b.result.approvedAt || b.createdAt) - Date.parse(a.result.approvedAt || a.createdAt))
+    .slice(0, 100)
+    .map((match) => {
+      const { challenger, opponent } = matchParticipants(match, users);
+      if (!challenger || !opponent) return null;
+      const isChallenger = match.challengerEmail === user.email;
+      const existingClip = clipsByMatch.get(match.id);
+      return {
+        id: match.id,
+        ranked: Boolean(match.ranked),
+        challenger: challenger.gamerTag,
+        opponent: opponent.gamerTag,
+        challengerScore: match.result.challengerScore,
+        opponentScore: match.result.opponentScore,
+        approvedAt: match.result.approvedAt || match.createdAt,
+        clipId: existingClip?.id || null,
+        clipType: existingClip ? (existingClip.external_url ? 'link' : 'upload') : null,
+        myScore: isChallenger ? match.result.challengerScore : match.result.opponentScore,
+        opponentScoreForMe: isChallenger ? match.result.opponentScore : match.result.challengerScore
+      };
+    })
+    .filter(Boolean);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, matches });
 });
 
 // Per-user global rank lookup
@@ -1412,6 +1616,124 @@ app.get('/api/profile', (req, res) => {
   res.json({ profile: publicProfile(user), ownerConfigured: Boolean(OWNER_EMAIL), emailDelivery: Boolean(mailer) });
 });
 
+app.get('/api/profile/feedback', (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ message: 'Sign in to view your feedback submissions.' });
+  try {
+    const feedback = database.prepare(`
+      SELECT id, category, title, message, status, created_at, updated_at
+      FROM profile_feedback
+      WHERE sender_email = ?
+      ORDER BY created_at DESC
+      LIMIT 50
+    `).all(user.email).map((entry) => ({
+      id: entry.id,
+      category: entry.category,
+      title: entry.title,
+      message: entry.message,
+      status: entry.status,
+      createdAt: entry.created_at,
+      updatedAt: entry.updated_at
+    }));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, feedback });
+  } catch (error) {
+    console.error('Profile feedback could not be loaded:', error);
+    res.status(500).json({ message: 'Your feedback submissions could not be loaded. Please try again.' });
+  }
+});
+
+app.post('/api/profile/feedback', profileFeedbackRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ message: 'Sign in to send feedback to the administrators.' });
+
+  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
+  const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
+  const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+  if (!['suggestion', 'bug', 'general'].includes(category)) {
+    return res.status(400).json({ message: 'Choose a feedback category.' });
+  }
+  if (title.length < 3 || title.length > 100) {
+    return res.status(400).json({ message: 'The title must be between 3 and 100 characters.' });
+  }
+  if (message.length < 10 || message.length > 1200) {
+    return res.status(400).json({ message: 'Your message must be between 10 and 1200 characters.' });
+  }
+
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    database.prepare(`
+      INSERT INTO profile_feedback (id, sender_email, category, title, message, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'received', ?, ?)
+    `).run(id, user.email, category, title, message, createdAt, createdAt);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(201).json({
+      ok: true,
+      message: 'Your feedback was sent to the administrators.',
+      feedback: { id, category, title, message, status: 'received', createdAt, updatedAt: createdAt }
+    });
+  } catch (error) {
+    console.error('Profile feedback could not be saved:', error);
+    res.status(500).json({ message: 'Your feedback could not be saved. Please try again.' });
+  }
+});
+
+app.get('/api/admin/profile-feedback', requireAdmin, (req, res) => {
+  try {
+    const usersByEmail = new Map(Object.values(readUsers()).map((user) => [
+      String(user.email || '').toLowerCase(),
+      user
+    ]));
+    const feedback = database.prepare(`
+      SELECT id, sender_email, category, title, message, status, created_at, updated_at
+      FROM profile_feedback
+      ORDER BY created_at DESC
+      LIMIT 200
+    `).all().map((entry) => {
+      const sender = usersByEmail.get(String(entry.sender_email).toLowerCase());
+      return {
+        id: entry.id,
+        category: entry.category,
+        title: entry.title,
+        message: entry.message,
+        status: entry.status,
+        createdAt: entry.created_at,
+        updatedAt: entry.updated_at,
+        sender: {
+          gamerTag: sender?.gamerTag || sender?.gamerName || 'Deleted player',
+          email: sender?.email || entry.sender_email
+        }
+      };
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, feedback });
+  } catch (error) {
+    console.error('Administrator profile feedback could not be loaded:', error);
+    res.status(500).json({ message: 'Player feedback could not be loaded. Please try again.' });
+  }
+});
+
+app.put('/api/admin/profile-feedback/:id', requireAdmin, (req, res) => {
+  const status = typeof req.body.status === 'string' ? req.body.status.trim() : '';
+  const statuses = ['received', 'reviewing', 'planned', 'implemented', 'not-planned'];
+  if (!statuses.includes(status)) {
+    return res.status(400).json({ message: 'Choose a valid feedback status.' });
+  }
+  const updatedAt = new Date().toISOString();
+  try {
+    const result = database.prepare(`
+      UPDATE profile_feedback SET status = ?, updated_at = ? WHERE id = ?
+    `).run(status, updatedAt, req.params.id);
+    if (!result.changes) return res.status(404).json({ message: 'Player feedback was not found.' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, status, updatedAt, message: 'Player feedback status updated.' });
+  } catch (error) {
+    console.error(`Player feedback status could not be updated for ${req.params.id}:`, error);
+    res.status(500).json({ message: 'The feedback status could not be updated. Please try again.' });
+  }
+});
+
 const saveProfilePhoto = (user, dataUrl) => {
   if (typeof dataUrl !== 'string') throw new Error('Choose an image file for your profile photo.');
   const trimmed = dataUrl.trim().replace(/\s+/g, '');
@@ -1449,7 +1771,9 @@ app.patch('/api/profile', (req, res) => {
   if (firstName.length < 2 || firstName.length > 60) return res.status(400).json({ message: 'Name must be between 2 and 60 characters.' });
   if (gamerTag.length < 3 || gamerTag.length > 32) return res.status(400).json({ message: 'Gamer tag must be between 3 and 32 characters.' });
   const users = readUsers();
-  const duplicate = Object.values(users).some((candidate) => candidate.verified && candidate.email !== user.email && candidate.gamerTag.toLowerCase() === gamerTag.toLowerCase());
+  const duplicate = Object.values(users).some((candidate) => candidate.verified
+    && candidate.email !== user.email
+    && String(candidate.gamerTag || candidate.gamerName || '').toLowerCase() === gamerTag.toLowerCase());
   if (duplicate) return res.status(409).json({ message: 'That gamer tag is already in use.' });
   user.firstName = firstName;
   user.gamerTag = gamerTag;
@@ -1759,6 +2083,67 @@ app.put('/api/matches/:id/stream', (req, res) => {
   });
 });
 
+app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeApprovedMatchClip, express.raw({ type: 'video/*', limit: '25mb' }), (req, res) => {
+  const contentType = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!Buffer.isBuffer(req.body)) return res.status(415).json({ message: 'Upload an MP4 or WebM video file.' });
+  if (!['video/mp4', 'video/webm'].includes(contentType)) return res.status(415).json({ message: 'Use an MP4 or WebM video.' });
+  const contents = req.body;
+  if (!contents.length || contents.length > 25 * 1024 * 1024) return res.status(413).json({ message: 'Match clips must be 25 MB or smaller.' });
+  const isMp4 = contentType === 'video/mp4' && contents.length >= 12 && contents.toString('ascii', 4, 8) === 'ftyp';
+  const isWebm = contentType === 'video/webm' && contents.length >= 4 && contents.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (!isMp4 && !isWebm) return res.status(400).json({ message: 'The video contents do not match the selected file type.' });
+
+  const user = req.communityClipUser;
+  const match = req.communityClipMatch;
+  const existingClip = database.prepare('SELECT id FROM community_match_clips WHERE match_id = ? AND uploader_email = ?').get(match.id, user.email);
+  if (existingClip) return res.status(409).json({ message: 'You already shared a clip for this match. Remove it before adding another.' });
+
+  const id = crypto.randomUUID();
+  const fileName = `${id}.${isMp4 ? 'mp4' : 'webm'}`;
+  const now = new Date().toISOString();
+  try {
+    fs.writeFileSync(path.join(COMMUNITY_MEDIA_DIR, fileName), contents, { mode: 0o600 });
+    database.prepare(`
+      INSERT INTO community_match_clips (id, match_id, uploader_email, file_name, content_type, external_url, created_at)
+      VALUES (?, ?, ?, ?, ?, NULL, ?)
+    `).run(id, match.id, user.email, fileName, contentType, now);
+  } catch (error) {
+    removeCommunityMedia(fileName);
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You already shared a clip for this match.' });
+    console.error('Community match clip could not be saved:', error);
+    return res.status(500).json({ message: 'The match clip could not be saved. Try again later.' });
+  }
+  res.status(201).json({ ok: true, id, message: 'Your match clip is now available in the Community.' });
+}, (error, req, res, next) => {
+  if (error.type === 'entity.too.large') return res.status(413).json({ message: 'Match clips must be 25 MB or smaller.' });
+  next(error);
+});
+
+app.post('/api/matches/:id/community-clips/link', communityClipRateLimit, authorizeApprovedMatchClip, (req, res) => {
+  const user = req.communityClipUser;
+  const match = req.communityClipMatch;
+
+  let externalUrl;
+  try {
+    externalUrl = normalizePublicStreamUrl(req.body?.url);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+  if (!externalUrl) return res.status(400).json({ message: 'Enter a YouTube, Twitch, Kick, TikTok, Instagram, Facebook, or X video link.' });
+  const id = crypto.randomUUID();
+  try {
+    database.prepare(`
+      INSERT INTO community_match_clips (id, match_id, uploader_email, file_name, content_type, external_url, created_at)
+      VALUES (?, ?, ?, NULL, NULL, ?, ?)
+    `).run(id, match.id, user.email, externalUrl, new Date().toISOString());
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You can share one clip per approved match.' });
+    console.error('Community match clip link could not be saved:', error);
+    return res.status(500).json({ message: 'The match clip link could not be saved. Try again later.' });
+  }
+  res.status(201).json({ ok: true, id, message: 'Your match clip is now available in the Community.' });
+});
+
 app.post('/api/matches', async (req, res) => {
   const users = readUsers();
   const sessionUser = findSessionUser(req, users);
@@ -2032,6 +2417,29 @@ const saveScoreEvidence = (matchId, userId, evidence) => {
   return { file, contentType: `image/${parsed[1]}`, uploadedAt: new Date().toISOString() };
 };
 
+const saveCommunityImage = (dataUrl) => {
+  if (typeof dataUrl !== 'string') throw new Error('Choose a JPG, PNG, or WebP image.');
+  const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!parsed) throw new Error('Use a JPG, PNG, or WebP image.');
+  const contents = Buffer.from(parsed[2], 'base64');
+  if (!contents.length || contents.length > 5 * 1024 * 1024) throw new Error('Community images must be 5 MB or smaller.');
+  const isPng = contents.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpeg = contents.length >= 3 && contents[0] === 0xff && contents[1] === 0xd8 && contents[2] === 0xff;
+  const isWebp = contents.length >= 12 && contents.toString('ascii', 0, 4) === 'RIFF' && contents.toString('ascii', 8, 12) === 'WEBP';
+  if ((parsed[1] === 'png' && !isPng) || (parsed[1] === 'jpeg' && !isJpeg) || (parsed[1] === 'webp' && !isWebp)) {
+    throw new Error('The image content does not match its file type.');
+  }
+  const extension = parsed[1] === 'jpeg' ? 'jpg' : parsed[1];
+  const file = `${crypto.randomUUID()}.${extension}`;
+  const contentType = parsed[1] === 'jpeg' ? 'image/jpeg' : `image/${parsed[1]}`;
+  fs.writeFileSync(path.join(COMMUNITY_MEDIA_DIR, file), contents, { mode: 0o600 });
+  return { file, contentType };
+};
+const removeCommunityMedia = (file) => {
+  if (!file || path.basename(file) !== file) return;
+  fs.rmSync(path.join(COMMUNITY_MEDIA_DIR, file), { force: true });
+};
+
 app.post('/api/matches/:id/result', async (req, res) => {
   const matches = readMatches();
   const match = matches[req.params.id];
@@ -2112,26 +2520,12 @@ app.post('/api/matches/:id/result', async (req, res) => {
     }
   }
 
+  let approvalEmailsSent = null;
   if (autoApproved) {
     const challenger = users[match.challengerEmail];
     const opponent = users[match.opponentEmail];
     if (challenger && opponent) {
-      const summary = `${challenger.gamerTag} ${report.challengerScore} – ${report.opponentScore} ${opponent.gamerTag}`;
-      const eloNote = match.result.ratingChanges
-        ? ` XP updates: ${challenger.gamerTag} (${match.result.ratingChanges.challenger > 0 ? '+' : ''}${match.result.ratingChanges.challenger}), ${opponent.gamerTag} (${match.result.ratingChanges.opponent > 0 ? '+' : ''}${match.result.ratingChanges.opponent}).`
-        : (match.result.farmCapApplied ? ' (Daily ranked XP match cap reached between these opponents; no additional XP change applied).' : '');
-      await Promise.all([challenger, opponent].map(async (player) => {
-        try {
-          return await notifyMatchParticipant(match, player, {
-            subject: `Match result auto-approved: ${summary}`,
-            title: 'Match result auto-approved',
-            message: `Both score reports and screenshots matched. Final score: ${summary}.${eloNote}`
-          });
-        } catch (err) {
-          console.error(`Auto-approval email notification failed for ${player.email}:`, err);
-          return false;
-        }
-      }));
+      approvalEmailsSent = await notifyApprovedMatchParticipants(match, users);
       writeMatches(matches);
     }
   } else if (['disputed', 'pending-owner'].includes(match.status) && OWNER_EMAIL && OWNER_REVIEW_TOKEN.length >= 32) {
@@ -2153,11 +2547,12 @@ app.post('/api/matches/:id/result', async (req, res) => {
     ok: true,
     status: match.status,
     autoApproved,
+    approvalEmailsSent,
     opponentNotified,
     ownerNotified,
     ratingChanges: match.result?.ratingChanges || null,
     message: autoApproved
-      ? 'Both reports and screenshots matched! Match result auto-approved.'
+      ? `Both reports and screenshots matched! Match result auto-approved.${approvalEmailsSent === false ? ' One or more player emails could not be sent.' : ''}`
       : match.status === 'disputed'
         ? `The reports differ.${ownerNotified ? ' The owner has been notified to review both screenshots.' : ' Pending owner review of screenshots.'}`
         : match.status === 'pending-owner'
@@ -2174,6 +2569,8 @@ app.post('/api/matches/:id/walkover', async (req, res) => {
   const sessionUser = findSessionUser(req, users);
   const email = sessionUser?.email;
   if (!match || !email) return res.status(401).json({ message: 'Sign in with your verified account to claim a walkover.' });
+  if (![match.challengerEmail, match.opponentEmail].includes(email)) return res.status(403).json({ message: 'Only players in this match can claim a walkover.' });
+  if (!sessionUser.verified) return res.status(403).json({ message: 'Verify your email address before claiming a walkover.' });
   if (!['accepted', 'awaiting-opponent'].includes(match.status)) {
     return res.status(409).json({ message: 'Walkovers can only be claimed for scheduled, accepted matches.' });
   }
@@ -2189,6 +2586,9 @@ app.post('/api/matches/:id/walkover', async (req, res) => {
   const isChallenger = email === match.challengerEmail;
   const challengerScore = isChallenger ? 3 : 0;
   const opponentScore = isChallenger ? 0 : 3;
+  const challenger = users[match.challengerEmail];
+  const opponent = users[match.opponentEmail];
+  if (!challenger || !opponent) return res.status(409).json({ message: 'A player account for this match could not be found.' });
 
   if (!match.result) match.result = { reports: {}, confirmations: {} };
   match.status = 'approved';
@@ -2199,46 +2599,22 @@ app.post('/api/matches/:id/walkover', async (req, res) => {
   match.result.walkoverWinner = email;
   match.result.reviewNote = `Walkover awarded to ${users[email]?.gamerTag || 'claimant'}: opponent did not appear within 20 minutes past kick-off.`;
 
-  const challenger = users[match.challengerEmail];
-  const opponent = users[match.opponentEmail];
-  if (challenger && opponent) {
-    const recentMatches = countRecentRankedMatches(matches, match.challengerEmail, match.opponentEmail, match.id);
-    const isRankedEligible = match.ranked && recentMatches < 2;
-    const ratingChanges = applyMatchOutcome(challenger, opponent, challengerScore, opponentScore, isRankedEligible);
-    if (ratingChanges) {
-      match.result.ratingChanges = ratingChanges;
-    } else if (match.ranked && !isRankedEligible) {
-      match.result.ratingChanges = null;
-      match.result.farmCapApplied = true;
-    }
-    writeUsers(users);
+  const recentMatches = countRecentRankedMatches(matches, match.challengerEmail, match.opponentEmail, match.id);
+  const isRankedEligible = match.ranked && recentMatches < 2;
+  const ratingChanges = applyMatchOutcome(challenger, opponent, challengerScore, opponentScore, isRankedEligible);
+  if (ratingChanges) {
+    match.result.ratingChanges = ratingChanges;
+  } else if (match.ranked && !isRankedEligible) {
+    match.result.ratingChanges = null;
+    match.result.farmCapApplied = true;
   }
+  writeUsers(users);
 
   writeMatches(matches);
+  const emailsSent = await notifyApprovedMatchParticipants(match, users);
+  writeMatches(matches);
 
-  if (challenger && opponent) {
-    const winnerTag = isChallenger ? challenger.gamerTag : opponent.gamerTag;
-    const loserTag = isChallenger ? opponent.gamerTag : challenger.gamerTag;
-    await Promise.all([challenger, opponent].map(async (player) => {
-      try {
-        await sendEmail({
-          to: player.email,
-          subject: `Walkover declared: ${winnerTag} awarded 3-0 forfeit victory`,
-          html: emailLayout(
-            'Match Forfeit / Walkover',
-            `A 3-0 walkover victory has been officially awarded to ${winnerTag} because ${loserTag} was a no-show 20+ minutes past kick-off.`,
-            `${BASE_URL}/matches.html?match=${encodeURIComponent(match.id)}#challenges`,
-            'View Match',
-            player.firstName
-          )
-        });
-      } catch (e) {
-        console.error('Walkover notification email error:', e);
-      }
-    }));
-  }
-
-  res.json({ ok: true, status: 'approved', walkover: true, challengerScore, opponentScore });
+  res.json({ ok: true, status: 'approved', walkover: true, challengerScore, opponentScore, emailsSent });
 });
 
 app.post('/api/matches/:id/report-player', playerReportRateLimit, (req, res) => {
@@ -2434,20 +2810,9 @@ app.post('/api/admin/matches/:id/decision', async (req, res) => {
   }
   match.status = 'approved';
   writeMatches(matches);
-  const notifications = await Promise.all([challenger, opponent].map(async (recipient) => {
-    try {
-      return await notifyMatchParticipant(match, recipient, {
-        subject: 'Your match result was approved',
-        title: 'Match result approved',
-        message: `The owner approved the final score ${challenger.gamerTag} ${challengerScore} – ${opponentScore} ${opponent.gamerTag}.${match.ranked ? ` Ranked XP changes: ${challenger.gamerTag} ${match.result.ratingChanges.challenger > 0 ? '+' : ''}${match.result.ratingChanges.challenger}; ${opponent.gamerTag} ${match.result.ratingChanges.opponent > 0 ? '+' : ''}${match.result.ratingChanges.opponent}.` : ' This friendly result did not change XP ratings.'}`
-      });
-    } catch (error) {
-      console.error(`Result approval email failed for match ${match.id} to ${recipient.email}:`, error);
-      return false;
-    }
-  }));
+  const emailsSent = await notifyApprovedMatchParticipants(match, users);
   writeMatches(matches);
-  res.json({ ok: true, status: match.status, ranked: match.ranked, ratingChanges: match.result.ratingChanges || null, emailsSent: notifications.every(Boolean) });
+  res.json({ ok: true, status: match.status, ranked: match.ranked, ratingChanges: match.result.ratingChanges || null, emailsSent });
 });
 
 /* ==========================================================================
@@ -2870,21 +3235,43 @@ app.post('/api/admin/matches', requireAdmin, (req, res) => {
 });
 
 // 11. Admin Edit Match Live
-app.put('/api/admin/matches/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/matches/:id', requireAdmin, async (req, res) => {
   const matches = readMatches();
   const match = matches[req.params.id];
   if (!match) return res.status(404).json({ message: 'Match not found.' });
 
   const { status, challengerScore, opponentScore, scheduledAt, competition, ranked, reviewNote } = req.body || {};
+  const hasChallengerScore = challengerScore !== undefined;
+  const hasOpponentScore = opponentScore !== undefined;
+  const parseScore = (value) => typeof value === 'string' && !value.trim() ? NaN : Number(value);
+  if (hasChallengerScore !== hasOpponentScore) {
+    return res.status(400).json({ message: 'Provide both match scores.' });
+  }
+  const submittedChallengerScore = hasChallengerScore ? parseScore(challengerScore) : undefined;
+  const submittedOpponentScore = hasOpponentScore ? parseScore(opponentScore) : undefined;
+  if (hasChallengerScore && (!validScore(submittedChallengerScore) || !validScore(submittedOpponentScore))) {
+    return res.status(400).json({ message: 'Scores must be valid numbers between 0 and 99.' });
+  }
+
+  const alreadyApproved = match.status === 'approved';
+  if (alreadyApproved && status && status !== 'approved') {
+    return res.status(409).json({ message: 'An approved result cannot be reopened from this editor.' });
+  }
+  if (alreadyApproved && ranked !== undefined && Boolean(ranked) !== (match.ranked !== false)) {
+    return res.status(409).json({ message: 'The ranking type of an approved match cannot be changed.' });
+  }
+  if (alreadyApproved && hasChallengerScore &&
+      (submittedChallengerScore !== match.result?.challengerScore || submittedOpponentScore !== match.result?.opponentScore)) {
+    return res.status(409).json({ message: 'Approved scores cannot be edited without recalculating the player records.' });
+  }
 
   if (competition) match.competition = competition;
-  if (ranked !== undefined) match.ranked = Boolean(ranked);
   if (scheduledAt) match.scheduledAt = scheduledAt;
 
-  if (challengerScore !== undefined && opponentScore !== undefined && validScore(Number(challengerScore)) && validScore(Number(opponentScore))) {
+  if (hasChallengerScore && !alreadyApproved) {
     match.result ||= {};
-    match.result.challengerScore = Number(challengerScore);
-    match.result.opponentScore = Number(opponentScore);
+    match.result.challengerScore = submittedChallengerScore;
+    match.result.opponentScore = submittedOpponentScore;
   }
 
   if (reviewNote !== undefined) {
@@ -2892,59 +3279,99 @@ app.put('/api/admin/matches/:id', requireAdmin, (req, res) => {
     match.result.reviewNote = String(reviewNote).trim().slice(0, 500);
   }
 
-  // If status is changed to approved and not yet approved, apply rating changes
-  if (status === 'approved' && match.status !== 'approved' && match.result?.challengerScore !== undefined) {
-    const users = readUsers();
+  let approvalStarted = false;
+  let users = null;
+  if (status === 'approved' && !alreadyApproved) {
+    const finalChallengerScore = hasChallengerScore ? submittedChallengerScore : match.result?.challengerScore;
+    const finalOpponentScore = hasOpponentScore ? submittedOpponentScore : match.result?.opponentScore;
+    if (!validScore(finalChallengerScore) || !validScore(finalOpponentScore)) {
+      return res.status(400).json({ message: 'Enter valid scores before approving this match.' });
+    }
+
+    users = readUsers();
     const challenger = users[match.challengerEmail];
     const opponent = users[match.opponentEmail];
-    if (challenger && opponent) {
-      const ratingChanges = applyMatchOutcome(challenger, opponent, match.result.challengerScore, match.result.opponentScore, match.ranked);
-      match.result.ratingChanges = ratingChanges;
-      match.result.approvedAt = new Date().toISOString();
-      match.result.approvedBy = 'Admin Console';
-      writeUsers(users);
-    }
+    if (!challenger || !opponent) return res.status(409).json({ message: 'A player account for this match could not be found.' });
+
+    match.ranked = ranked === undefined ? match.ranked !== false : Boolean(ranked);
+    match.result ||= {};
+    match.result.challengerScore = finalChallengerScore;
+    match.result.opponentScore = finalOpponentScore;
+    match.result.ratingChanges = applyMatchOutcome(challenger, opponent, finalChallengerScore, finalOpponentScore, match.ranked);
+    match.result.approvedAt = new Date().toISOString();
+    match.result.approvedBy = 'Admin Console';
     match.status = 'approved';
+    writeUsers(users);
+    approvalStarted = true;
   } else if (status) {
-    match.status = status;
+    if (!alreadyApproved) {
+      match.status = status;
+      if (ranked !== undefined) match.ranked = Boolean(ranked);
+    }
+  } else if (ranked !== undefined && !alreadyApproved) {
+    match.ranked = Boolean(ranked);
   }
 
   writeMatches(matches);
-  res.json({ ok: true, match, message: 'Match updated successfully.' });
+  const emailsSent = approvalStarted ? await notifyApprovedMatchParticipants(match, users) : null;
+  if (approvalStarted) writeMatches(matches);
+  res.json({
+    ok: true,
+    match,
+    emailsSent,
+    message: approvalStarted
+      ? emailsSent
+        ? 'Match result approved and emailed to both players.'
+        : 'Match result approved, but one or more player emails could not be sent. Check the email configuration and server logs.'
+      : 'Match updated successfully.'
+  });
 });
 
 // 12. Admin Force-Approve Match
-app.post('/api/admin/matches/:id/force-approve', requireAdmin, (req, res) => {
+app.post('/api/admin/matches/:id/force-approve', requireAdmin, async (req, res) => {
   const matches = readMatches();
   const match = matches[req.params.id];
   if (!match) return res.status(404).json({ message: 'Match not found.' });
+  if (match.status === 'approved') {
+    return res.status(409).json({ message: 'This match is already approved. Re-approving it would double-count the result.' });
+  }
 
-  const challengerScore = Number(req.body.challengerScore);
-  const opponentScore = Number(req.body.opponentScore);
+  const body = req.body || {};
+  const parseScore = (value) => typeof value === 'string' && !value.trim() ? NaN : Number(value);
+  const challengerScore = parseScore(body.challengerScore);
+  const opponentScore = parseScore(body.opponentScore);
   if (!validScore(challengerScore) || !validScore(opponentScore)) {
     return res.status(400).json({ message: 'Scores must be valid numbers between 0 and 99.' });
   }
 
+  const users = readUsers();
+  const challenger = users[match.challengerEmail];
+  const opponent = users[match.opponentEmail];
+  if (!challenger || !opponent) return res.status(409).json({ message: 'A player account for this match could not be found.' });
+
+  match.ranked = body.ranked === undefined ? match.ranked !== false : Boolean(body.ranked);
   match.result ||= {};
   match.result.challengerScore = challengerScore;
   match.result.opponentScore = opponentScore;
   match.result.approvedAt = new Date().toISOString();
   match.result.approvedBy = 'Admin Console (Forced)';
-  match.result.reviewNote = String(req.body.note || 'Approved via Admin Console').trim();
-
-  const users = readUsers();
-  const challenger = users[match.challengerEmail];
-  const opponent = users[match.opponentEmail];
-  let ratingChanges = null;
-  if (challenger && opponent) {
-    ratingChanges = applyMatchOutcome(challenger, opponent, challengerScore, opponentScore, match.ranked);
-    match.result.ratingChanges = ratingChanges;
-    writeUsers(users);
-  }
-
+  match.result.reviewNote = String(body.note || 'Approved via Admin Console').trim().slice(0, 500);
+  const ratingChanges = applyMatchOutcome(challenger, opponent, challengerScore, opponentScore, match.ranked);
+  match.result.ratingChanges = ratingChanges;
   match.status = 'approved';
+  writeUsers(users);
   writeMatches(matches);
-  res.json({ ok: true, status: 'approved', ratingChanges, message: `Match force-approved (${challengerScore}–${opponentScore}). XP updated live.` });
+  const emailsSent = await notifyApprovedMatchParticipants(match, users);
+  writeMatches(matches);
+  res.json({
+    ok: true,
+    status: 'approved',
+    ratingChanges,
+    emailsSent,
+    message: emailsSent
+      ? `Match approved (${challengerScore}–${opponentScore}); both players were emailed.`
+      : 'Match approved, but one or more player emails could not be sent. Check the email configuration and server logs.'
+  });
 });
 
 // 13. Admin Delete Match
@@ -3078,6 +3505,227 @@ app.get('/api/site/live-streams', (req, res) => {
 
   res.setHeader('Cache-Control', 'public, max-age=15');
   res.json({ ok: true, streams });
+});
+
+app.get('/api/site/community', (req, res) => {
+  const users = readUsers();
+  const signedInUser = findSessionUser(req, users);
+  const posts = database.prepare(`
+    SELECT id, author_email, post_type, message, image_file, created_at
+    FROM community_posts
+    ORDER BY created_at DESC
+    LIMIT 60
+  `).all().map((post) => {
+    const author = users[post.author_email.toLowerCase()];
+    return {
+      id: post.id,
+      type: post.post_type,
+      message: post.message,
+      imageUrl: post.image_file ? `/api/site/community/posts/${encodeURIComponent(post.id)}/image` : null,
+      author: author ? { id: author.id, gamerTag: author.gamerTag || 'Player', avatarUrl: publicMatchProfile(author).avatarUrl } : { id: null, gamerTag: 'Player', avatarUrl: null },
+      createdAt: post.created_at,
+      isMine: Boolean(signedInUser && signedInUser.email.toLowerCase() === post.author_email.toLowerCase()),
+      canDelete: Boolean(signedInUser && (signedInUser.email.toLowerCase() === post.author_email.toLowerCase() || isCommunityModerator(signedInUser)))
+    };
+  });
+  const allMatches = readMatches();
+  const clips = database.prepare(`
+    SELECT id, match_id, uploader_email, file_name, external_url, created_at
+    FROM community_match_clips
+    ORDER BY created_at DESC
+    LIMIT 100
+  `).all().map((clip) => {
+    const match = allMatches[clip.match_id];
+    if (!isPublicPlayedMatch(match)) return null;
+    const { challenger, opponent } = matchParticipants(match, users);
+    const uploader = users[clip.uploader_email.toLowerCase()];
+    if (!challenger || !opponent || !uploader) return null;
+    return {
+      id: clip.id,
+      type: clip.file_name ? 'upload' : 'link',
+      videoUrl: clip.file_name ? `/api/site/community/clips/${encodeURIComponent(clip.id)}/video` : null,
+      externalUrl: clip.external_url,
+      match: {
+        id: match.id,
+        challenger: publicMatchProfile(challenger),
+        opponent: publicMatchProfile(opponent),
+        challengerScore: match.result.challengerScore,
+        opponentScore: match.result.opponentScore,
+        ranked: Boolean(match.ranked),
+        approvedAt: match.result.approvedAt || match.createdAt
+      },
+      uploader: { id: uploader.id, gamerTag: uploader.gamerTag || 'Player' },
+      createdAt: clip.created_at,
+      isMine: Boolean(signedInUser && signedInUser.email.toLowerCase() === clip.uploader_email.toLowerCase()),
+      canDelete: Boolean(signedInUser && (signedInUser.email.toLowerCase() === clip.uploader_email.toLowerCase() || isCommunityModerator(signedInUser)))
+    };
+  }).filter(Boolean);
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, posts, clips });
+});
+
+app.get('/api/site/community/posts/:id/image', (req, res) => {
+  const post = database.prepare('SELECT image_file, image_content_type FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post?.image_file || !post.image_content_type) return res.sendStatus(404);
+  const file = path.join(COMMUNITY_MEDIA_DIR, path.basename(post.image_file));
+  if (!fs.existsSync(file)) return res.status(404).json({ message: 'This community image is unavailable.' });
+  res.setHeader('Content-Type', post.image_content_type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.sendFile(file, (error) => {
+    if (error && !res.headersSent) {
+      console.error('Community image could not be served:', error);
+      res.status(404).json({ message: 'This community image is unavailable.' });
+    }
+  });
+});
+
+app.get('/api/site/community/clips/:id/video', (req, res) => {
+  const clip = database.prepare('SELECT match_id, file_name, content_type FROM community_match_clips WHERE id = ?').get(req.params.id);
+  if (!clip?.file_name || !clip.content_type || !isPublicPlayedMatch(readMatches()[clip.match_id])) return res.sendStatus(404);
+  const file = path.join(COMMUNITY_MEDIA_DIR, path.basename(clip.file_name));
+  if (!fs.existsSync(file)) return res.status(404).json({ message: 'This match clip is unavailable.' });
+  res.setHeader('Content-Type', clip.content_type);
+  res.setHeader('Content-Disposition', 'inline; filename="approved-match-clip"');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.sendFile(file, (error) => {
+    if (error && !res.headersSent) {
+      console.error('Community match clip could not be served:', error);
+      res.status(404).json({ message: 'This match clip is unavailable.' });
+    }
+  });
+});
+
+app.post('/api/community/posts', communityPostRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in with a verified account to post in the Community.' });
+  const postType = req.body?.type;
+  const validTypes = ['news', 'discussion', 'looking-friendly', 'looking-ranked'];
+  if (!validTypes.includes(postType)) return res.status(400).json({ message: 'Choose news, discussion, friendly match, or ranked match.' });
+  if (typeof req.body?.message !== 'string') return res.status(400).json({ message: 'Write a message for your community post.' });
+  const message = req.body.message.trim();
+  if (!message || message.length > 1200) return res.status(400).json({ message: 'Community posts must contain 1 to 1,200 characters.' });
+
+  let image = null;
+  if (req.body.imageDataUrl) {
+    try {
+      image = saveCommunityImage(req.body.imageDataUrl);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  }
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    database.prepare(`
+      INSERT INTO community_posts (id, author_email, post_type, message, image_file, image_content_type, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, user.email, postType, message, image?.file || null, image?.contentType || null, createdAt);
+  } catch (error) {
+    if (image) removeCommunityMedia(image.file);
+    console.error('Community post could not be saved:', error);
+    return res.status(500).json({ message: 'Your community post could not be saved. Try again later.' });
+  }
+  res.status(201).json({ ok: true, id, message: 'Your post is now visible in the Community.' });
+});
+
+app.delete('/api/community/posts/:id', (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to manage your community post.' });
+  const post = database.prepare('SELECT id, author_email, image_file FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Community post not found.' });
+  if (post.author_email.toLowerCase() !== user.email.toLowerCase() && !isCommunityModerator(user)) {
+    return res.status(403).json({ message: 'You can only remove your own community post.' });
+  }
+  try {
+    removeCommunityMedia(post.image_file);
+    database.prepare('DELETE FROM community_posts WHERE id = ?').run(post.id);
+  } catch (error) {
+    console.error('Community post could not be removed:', error);
+    return res.status(500).json({ message: 'Your community post could not be removed. Try again later.' });
+  }
+  res.json({ ok: true, message: 'Community post removed.' });
+});
+
+app.get('/api/site/community/chat', (req, res) => {
+  const users = readUsers();
+  const currentUser = findSessionUser(req, users);
+  const messages = database.prepare(`
+    SELECT id, sender_email, message, created_at
+    FROM community_chat_messages
+    ORDER BY created_at DESC
+    LIMIT 100
+  `).all().reverse().map((entry) => {
+    const sender = users[entry.sender_email.toLowerCase()];
+    return {
+      id: entry.id,
+      message: entry.message,
+      sender: sender ? { id: sender.id, gamerTag: sender.gamerTag || 'Player' } : { id: null, gamerTag: 'Player' },
+      createdAt: entry.created_at,
+      isMine: Boolean(currentUser && currentUser.email.toLowerCase() === entry.sender_email.toLowerCase()),
+      canDelete: Boolean(currentUser && (currentUser.email.toLowerCase() === entry.sender_email.toLowerCase() || isCommunityModerator(currentUser)))
+    };
+  });
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, messages });
+});
+
+app.post('/api/community/chat', communityChatRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in with a verified account to join the chat.' });
+  if (typeof req.body?.message !== 'string') return res.status(400).json({ message: 'Write a chat message first.' });
+  const message = req.body.message.trim();
+  if (!message || message.length > 500) return res.status(400).json({ message: 'Chat messages must contain 1 to 500 characters.' });
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    database.prepare('INSERT INTO community_chat_messages (id, sender_email, message, created_at) VALUES (?, ?, ?, ?)').run(id, user.email, message, createdAt);
+    database.prepare(`
+      DELETE FROM community_chat_messages
+      WHERE id NOT IN (SELECT id FROM community_chat_messages ORDER BY created_at DESC LIMIT 1000)
+    `).run();
+  } catch (error) {
+    console.error('Community chat message could not be saved:', error);
+    return res.status(500).json({ message: 'Your message could not be posted. Try again later.' });
+  }
+  res.status(201).json({ ok: true, id, message: 'Message posted.' });
+});
+
+app.delete('/api/community/chat/:id', (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to manage your chat message.' });
+  const entry = database.prepare('SELECT id, sender_email FROM community_chat_messages WHERE id = ?').get(req.params.id);
+  if (!entry) return res.status(404).json({ message: 'Chat message not found.' });
+  if (entry.sender_email.toLowerCase() !== user.email.toLowerCase() && !isCommunityModerator(user)) {
+    return res.status(403).json({ message: 'You can only remove your own chat message.' });
+  }
+  try {
+    database.prepare('DELETE FROM community_chat_messages WHERE id = ?').run(entry.id);
+  } catch (error) {
+    console.error('Community chat message could not be removed:', error);
+    return res.status(500).json({ message: 'The chat message could not be removed. Try again later.' });
+  }
+  res.json({ ok: true, message: 'Chat message removed.' });
+});
+
+app.delete('/api/community/clips/:id', (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to manage your match clip.' });
+  const clip = database.prepare('SELECT id, uploader_email, file_name FROM community_match_clips WHERE id = ?').get(req.params.id);
+  if (!clip) return res.status(404).json({ message: 'Match clip not found.' });
+  if (clip.uploader_email.toLowerCase() !== user.email.toLowerCase() && !isCommunityModerator(user)) {
+    return res.status(403).json({ message: 'You can only remove your own match clip.' });
+  }
+  try {
+    removeCommunityMedia(clip.file_name);
+    database.prepare('DELETE FROM community_match_clips WHERE id = ?').run(clip.id);
+  } catch (error) {
+    console.error('Community match clip could not be removed:', error);
+    return res.status(500).json({ message: 'Your match clip could not be removed. Try again later.' });
+  }
+  res.json({ ok: true, message: 'Match clip removed.' });
 });
 
 // --- TOURNAMENTS LIVE MANAGEMENT & PLAYER REGISTRATION ---
