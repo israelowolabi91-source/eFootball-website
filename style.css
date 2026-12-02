@@ -4464,6 +4464,78 @@ body {
 	.challenge-centre .my-matches-list { display:grid; gap:12px; }
 }
 
+.challenge-centre .private-match-group { display:grid; gap:14px; }
+.challenge-centre .private-match-group[hidden],
+.challenge-centre .my-matches-list .challenge-match-card[hidden] { display:none; }
+.challenge-centre .private-match-group + .private-match-group { margin-top:28px; }
+.challenge-centre .private-match-group-title { margin:0; color:#aab8d2; font-size:.78rem; font-weight:850; letter-spacing:.14em; }
+.challenge-centre .my-matches-list .challenge-match-card { display:grid; gap:18px; padding:24px; border:1px solid #253552; border-radius:24px; background:#101c31; }
+.challenge-centre .my-matches-list .challenge-match-card.private-match-scheduled { border-color:#c49a46; }
+.challenge-centre .my-matches-list .challenge-match-heading { align-items:center; flex-direction:row; gap:16px; }
+.challenge-centre .private-match-player { display:flex; align-items:center; gap:16px; min-width:0; }
+.challenge-centre .private-match-avatar { display:grid; place-items:center; flex:0 0 66px; width:66px; height:66px; border-radius:50%; background:#1b2c4d; color:#edf3ff; font-size:1.04rem; font-weight:900; }
+.challenge-centre .private-match-summary strong { display:block; color:#f1f5ff; font-size:1.12rem; line-height:1.2; }
+.challenge-centre .private-match-summary > span { display:block; color:#aab8d2; font-size:.88rem; line-height:1.4; }
+.challenge-centre .private-match-summary .challenge-match-type { margin:2px 0 0; font-size:.82rem; }
+.challenge-centre .challenge-match-status { flex:0 0 auto; padding:7px 12px; border-radius:999px; background:rgba(244,183,47,.16); color:#f5c34c; font-size:.78rem; font-weight:850; text-align:center; }
+.challenge-centre .status-accepted { background:rgba(44,176,107,.17); color:#71e0a1; }
+.challenge-centre .private-match-time-panel { display:grid; gap:6px; margin:0; padding:20px; border:0; border-radius:18px; background:#091321; }
+.challenge-centre .private-match-time-label,
+.challenge-centre .private-match-time-note { color:#aab8d2; font-size:.86rem; line-height:1.5; }
+.challenge-centre .private-match-kickoff { color:#f3f5fc; font-size:clamp(1.45rem,4vw,2rem); font-weight:950; line-height:1.15; letter-spacing:-.025em; }
+.challenge-centre .private-match-countdown { color:#f3bd46; font-size:.92rem; font-weight:850; }
+.challenge-centre .private-match-privacy-note { margin:0; color:#aab8d2; font-size:.84rem; line-height:1.5; }
+.challenge-centre .my-matches-list .challenge-match-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:12px; margin:0; }
+.challenge-centre .private-match-invitations .challenge-match-actions > .challenge-primary-button,
+.challenge-centre .private-match-invitations .challenge-match-actions > .challenge-secondary-button,
+.challenge-centre .private-match-scheduled .private-match-room-toggle { grid-column:1/-1; width:100%; min-height:62px; justify-content:center; border-radius:16px; font-size:1rem; }
+.challenge-centre .private-match-invitations .challenge-match-actions > .challenge-secondary-button { min-height:58px; }
+.challenge-centre .private-match-text-action { justify-self:center; padding:10px 18px; border:0; background:transparent; color:#aab8d2; font-size:.94rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.challenge-centre .private-match-text-action:hover { color:#f3f5fc; }
+.challenge-centre .private-match-room { display:grid; gap:14px; padding-top:18px; border-top:1px solid rgba(171,197,229,.13); }
+.challenge-centre .private-match-room[hidden],
+.challenge-centre .match-reschedule-form[hidden],
+.challenge-centre .match-stream-form[hidden] { display:none; }
+.challenge-centre .private-match-room-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.challenge-centre .private-match-room-action { min-height:72px; justify-content:center; border-radius:15px; }
+.challenge-centre .private-match-confirmations { display:grid; gap:13px; margin:0; padding:18px 4px 0; border-top:1px solid rgba(171,197,229,.13); list-style:none; }
+.challenge-centre .private-match-confirmation { display:flex; align-items:center; gap:12px; color:#aab8d2; font-size:.9rem; }
+.challenge-centre .private-match-confirmation.is-confirmed { color:#e7edf7; }
+.challenge-centre .private-match-confirmation-mark,
+.challenge-centre .private-match-confirmation input { display:grid; place-items:center; flex:0 0 24px; width:24px; height:24px; margin:0; border:2px solid #394d70; border-radius:50%; background:transparent; color:#73e0a0; font-size:1rem; font-weight:900; }
+.challenge-centre .private-match-confirmation input { appearance:none; cursor:pointer; }
+.challenge-centre .private-match-confirmation input:checked { border-color:#73e0a0; }
+.challenge-centre .private-match-confirmation input:checked::after { content:"✓"; }
+.challenge-centre .private-match-confirmation input:disabled { opacity:.55; cursor:not-allowed; }
+.challenge-centre .private-match-reschedule-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.challenge-centre .private-match-reschedule-actions > * { flex:1 1 180px; }
+.challenge-centre .private-match-scheduled-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.challenge-centre .private-match-scheduled-actions > * { width:100%; min-height:54px; justify-content:center; border-radius:14px; }
+.challenge-centre .match-reschedule-form { display:grid; gap:12px; padding:16px; border:1px solid rgba(171,197,229,.14); border-radius:16px; background:#091321; }
+.challenge-centre .match-reschedule-form label { display:grid; gap:8px; color:#aab8d2; font-size:.82rem; font-weight:750; }
+.challenge-centre .match-reschedule-form input { width:100%; min-height:48px; padding:0 12px; border:1px solid rgba(171,197,229,.2); border-radius:10px; background:#101c31; color:#f1f5ff; }
+.challenge-centre .private-match-proposal-note { margin:0; color:#f3bd46; font-size:.83rem; line-height:1.5; }
+.challenge-centre .private-match-room .match-chat-widget { margin:0; }
+.challenge-centre .private-match-room .match-chat-toggle { width:100%; min-height:56px; justify-content:center; }
+
+@media (max-width:760px) {
+	.challenge-centre .my-matches-list .challenge-match-card { padding:18px; border-radius:20px; }
+	.challenge-centre .my-matches-list .challenge-match-heading { align-items:center; flex-direction:row; }
+	.challenge-centre .private-match-avatar { flex-basis:54px; width:54px; height:54px; }
+	.challenge-centre .private-match-summary strong { font-size:1rem; }
+	.challenge-centre .challenge-match-status { max-width:110px; white-space:normal; }
+}
+@media (max-width:480px) {
+	.challenge-centre .my-matches-list .challenge-match-card { gap:14px; padding:16px; }
+	.challenge-centre .my-matches-list .challenge-match-heading { align-items:flex-start; flex-wrap:wrap; }
+	.challenge-centre .challenge-match-status { margin-left:auto; }
+	.challenge-centre .private-match-avatar { flex-basis:48px; width:48px; height:48px; }
+	.challenge-centre .private-match-time-panel { padding:16px; }
+	.challenge-centre .private-match-room-controls { grid-template-columns:1fr; }
+	.challenge-centre .private-match-room-action { min-height:52px; }
+	.challenge-centre .private-match-scheduled-actions { grid-template-columns:1fr; }
+}
+
 @media (max-width: 900px) {
 	.challenge-centre .player-directory-toolbar {
 		grid-template-columns: repeat(2, minmax(0, 1fr));

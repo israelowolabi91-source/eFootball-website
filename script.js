@@ -47,7 +47,7 @@ const appendPlayerPrizes = (parent, awards, { compact = true, limit = 3 } = {}) 
 document.addEventListener('error', (event) => {
 	const image = event.target;
 	if (!(image instanceof HTMLImageElement)) return;
-	const frame = image.closest('.rank-avatar, .player-directory-avatar, .home-ranking-avatar, .matches-team-badge, .tournament-participant-avatar, .profile-avatar-lg, .profile-photo-preview, .profile-history-avatar, .header-user-avatar-frame');
+	const frame = image.closest('.rank-avatar, .player-directory-avatar, .home-ranking-avatar, .matches-team-badge, .team-badge, .tournament-participant-avatar, .profile-avatar-lg, .profile-photo-preview, .profile-history-avatar, .header-user-avatar-frame');
 	if (!frame || frame.dataset.avatarFallbackApplied === 'true') return;
 	frame.dataset.avatarFallbackApplied = 'true';
 	const label = (image.dataset.fallback || image.alt || '').replace(/profile photo|current profile photo/ig, '').trim();
@@ -2482,10 +2482,10 @@ const loadPublicStreams = async () => {
 };
 const challengeStatusText = (status, match = null) => {
 	if (status === 'pending') {
-		return match?.isChallenger ? 'Invitation sent · awaiting response' : 'Invitation received · response needed';
+		return match?.isChallenger ? 'Invitation sent' : 'Needs reply';
 	}
 	return ({
-		accepted: 'Accepted · scheduled',
+		accepted: 'Scheduled',
 		'awaiting-opponent': 'Score submitted · awaiting opponent',
 		disputed: 'Reports differ · admin review',
 		'pending-owner': 'Reports received · admin review',
@@ -2765,7 +2765,7 @@ const makeStreamForm = (match) => {
 const makeMatchChat = (match) => {
 	const section = makeMatchElement('section', 'match-chat-widget');
 	section.setAttribute('aria-label', 'Private match chat');
-	const toggle = makeMatchElement('button', 'challenge-secondary-button match-chat-toggle', 'Open private chat');
+	const toggle = makeMatchElement('button', 'challenge-secondary-button match-chat-toggle', 'Chat');
 	toggle.type = 'button';
 	toggle.dataset.toggleMatchChat = match.id;
 	toggle.setAttribute('aria-expanded', 'false');
@@ -2794,6 +2794,112 @@ const makeMatchChat = (match) => {
 	panel.append(status, messages, form);
 	section.append(toggle, panel);
 	return section;
+};
+
+const localDateTimeValue = (date) => {
+	const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+	return localDate.toISOString().slice(0, 16);
+};
+
+const makeRescheduleForm = (match) => {
+	const form = makeMatchElement('form', 'match-reschedule-form');
+	form.dataset.matchId = match.id;
+	form.hidden = true;
+	const label = makeMatchElement('label', '', 'Proposed kick-off · your local time');
+	const input = document.createElement('input');
+	input.name = 'scheduledAt';
+	input.type = 'datetime-local';
+	input.required = true;
+	input.min = localDateTimeValue(new Date(Date.now() + 5 * 60 * 1000));
+	input.max = localDateTimeValue(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000));
+	input.value = localDateTimeValue(new Date(match.scheduledAt));
+	label.append(input);
+	const actions = makeMatchElement('div', 'private-match-reschedule-actions');
+	const submit = makeMatchElement('button', 'challenge-primary-button', 'Send new-time proposal');
+	submit.type = 'submit';
+	const cancel = makeMatchElement('button', 'challenge-secondary-button', 'Cancel');
+	cancel.type = 'button';
+	cancel.dataset.closeRescheduleForm = '';
+	actions.append(submit, cancel);
+	form.append(label, actions);
+	return form;
+};
+
+const makeMatchConfirmationList = (match) => {
+	const list = makeMatchElement('ul', 'private-match-confirmations');
+	const addItem = (label, key, checked, complete = checked) => {
+		const item = makeMatchElement('li', `private-match-confirmation${complete ? ' is-confirmed' : ''}`);
+		if (key) {
+			const input = document.createElement('input');
+			input.type = 'checkbox';
+			input.checked = checked;
+			input.dataset.matchConfirmation = key;
+			input.dataset.matchId = match.id;
+			input.setAttribute('aria-label', label);
+			item.append(input);
+		} else {
+			const mark = makeMatchElement('span', 'private-match-confirmation-mark', confirmed ? '✓' : '○');
+			mark.setAttribute('aria-hidden', 'true');
+			item.append(mark);
+		}
+		item.append(makeMatchElement('span', '', label));
+		return item;
+	};
+	list.append(
+		addItem('Time confirmed by both', null, Boolean(match.confirmations?.timeConfirmed)),
+		addItem('Rules reviewed', 'rulesReviewed', Boolean(match.confirmations?.rulesReviewedByYou),
+			Boolean(match.confirmations?.rulesReviewedByYou && match.confirmations?.rulesReviewedByOpponent)),
+		addItem('Match settings agreed', 'settingsAgreed', Boolean(match.confirmations?.settingsAgreedByYou),
+			Boolean(match.confirmations?.settingsAgreedByYou && match.confirmations?.settingsAgreedByOpponent))
+	);
+	return list;
+};
+
+const makeMatchRoom = (match) => {
+	const room = makeMatchElement('section', 'private-match-room');
+	room.id = `match-room-${match.id}`;
+	room.tabIndex = -1;
+	const controls = makeMatchElement('div', 'private-match-room-controls');
+	const chat = makeMatchChat(match);
+	const chatToggle = chat.querySelector('[data-toggle-match-chat]');
+	chatToggle.setAttribute('aria-label', 'Open private match chat');
+	const streamToggle = makeMatchElement('button', 'challenge-secondary-button private-match-room-action', 'Stream');
+	streamToggle.type = 'button';
+	streamToggle.dataset.toggleMatchStream = match.id;
+	streamToggle.setAttribute('aria-expanded', 'false');
+	const streamForm = makeStreamForm(match);
+	streamForm.hidden = true;
+	streamForm.id = `match-stream-${match.id}`;
+	streamToggle.setAttribute('aria-controls', streamForm.id);
+	const reminder = makeMatchElement('button', 'challenge-secondary-button private-match-room-action', match.reminderEnabled ? 'Reminder set' : 'Remind me');
+	reminder.type = 'button';
+	reminder.dataset.matchAction = 'toggle-reminder';
+	reminder.dataset.matchId = match.id;
+	reminder.dataset.reminderEnabled = String(Boolean(match.reminderEnabled));
+	reminder.setAttribute('aria-pressed', String(Boolean(match.reminderEnabled)));
+	controls.append(chatToggle, streamToggle, reminder);
+	room.append(controls, chat, streamForm);
+	if (match.status === 'accepted' && !isPostKickoffMatch(match)) {
+		room.append(makeMatchConfirmationList(match));
+		const proposal = match.rescheduleProposal;
+		if (proposal) {
+			room.append(makeMatchElement('p', 'private-match-proposal-note',
+				`${proposal.proposedByYou ? 'Your new-time proposal' : 'Your opponent’s proposed time'}: ${formatChallengeTime(proposal.scheduledAt)} · waiting for a response.`));
+			const proposalActions = makeMatchElement('div', 'private-match-reschedule-actions');
+			if (proposal.proposedByYou) {
+				addMatchAction(proposalActions, 'withdraw-time', match.id, 'Withdraw proposal');
+			} else {
+				addMatchAction(proposalActions, 'accept-time', match.id, 'Accept new time', true);
+				addMatchAction(proposalActions, 'decline-time', match.id, 'Decline new time');
+			}
+			room.append(proposalActions);
+		}
+		if (!proposal) {
+			addMatchAction(room, 'propose-time', match.id, 'Reschedule');
+			room.append(makeRescheduleForm(match));
+		}
+	}
+	return room;
 };
 
 let applyPrivateMatchFilters = () => {};
@@ -2843,13 +2949,14 @@ const renderMatchCards = (matches) => {
 		summary.append(makeMatchElement('span', 'challenge-match-type', match.ranked ? 'Ranked · XP' : 'Friendly'));
 		title.append(avatar, summary);
 		heading.append(title, makeMatchElement('span', `challenge-match-status status-${match.status}`, postKickoff ? postKickoffStatus(match) : challengeStatusText(match.status, match)));
+		const proposedTime = match.rescheduleProposal?.scheduledAt;
 		const kickoffLabel = makeMatchElement('div', 'private-match-time-panel');
 		kickoffLabel.append(
-			makeMatchElement('span', 'private-match-time-label', match.status === 'pending' ? 'Proposed kick-off' : 'Kick-off · your local time'),
-			makeMatchElement('strong', 'private-match-kickoff', formatChallengeTime(match.scheduledAt))
+			makeMatchElement('span', 'private-match-time-label', proposedTime ? 'New time proposed' : match.status === 'pending' ? 'Proposed kick-off' : 'Kick-off · your local time'),
+			makeMatchElement('strong', 'private-match-kickoff', formatChallengeTime(proposedTime || match.scheduledAt))
 		);
 		if (category === 'scheduled' && !postKickoff) kickoffLabel.append(makeMatchElement('span', 'private-match-countdown', formatMatchCountdown(match.scheduledAt)));
-		if (category === 'invitations') kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', 'Your local time · private match'));
+		if (category === 'invitations') kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', `Your local time · ${match.ranked ? 'Ranked, XP counts' : 'Friendly'} · private match`));
 		if (postKickoff) {
 			card.append(heading, kickoffLabel);
 			const appendTimestamp = (label, value) => {
@@ -2945,11 +3052,11 @@ const renderMatchCards = (matches) => {
 			cards.push({ card, match, other });
 			return;
 		}
-		kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', `${match.status === 'pending' ? 'Your local time' : `Reminder ${match.reminderMinutes >= 1440 ? '24 hours' : `${match.reminderMinutes} minutes`} before`} · private match`));
-		card.append(heading, kickoffLabel);
-		if (match.status === 'pending' && !match.canReport && !match.isChallenger) {
-			card.append(makeMatchElement('p', 'challenge-awaiting-note', 'Sign in with the invited account to accept or decline this match.'));
+		if (match.status !== 'pending') {
+			kickoffLabel.append(makeMatchElement('span', 'private-match-time-note', `Your local time · private match`));
 		}
+		card.append(heading, kickoffLabel);
+		if (match.status === 'pending') card.append(makeMatchElement('p', 'private-match-privacy-note', `Private: only you and ${other.gamerTag} can open this match.`));
 		if (match.emailStatus?.[match.role] === 'failed' && match.status === 'pending') {
 			card.append(makeMatchElement('p', 'challenge-warning', 'A match email could not be delivered. Check the server email settings before retrying.'));
 		}
@@ -2974,12 +3081,32 @@ const renderMatchCards = (matches) => {
 				match.status === 'pending' && !match.isChallenger ? 'Sign in to respond' : 'Sign in to manage this match');
 			signIn.href = challengeSignInDestination;
 			actions.append(signIn);
+		} else if (match.status === 'pending' && match.rescheduleProposal) {
+			if (match.rescheduleProposal.proposedByYou) {
+				actions.append(makeMatchElement('span', 'private-match-proposal-note', 'Your new-time proposal is waiting for a response.'));
+				addMatchAction(actions, 'withdraw-time', match.id, 'Withdraw proposal');
+			} else {
+				addMatchAction(actions, 'accept-time', match.id, 'Accept new time', true);
+				addMatchAction(actions, 'decline-time', match.id, 'Decline new time');
+			}
 		} else if (match.status === 'pending' && !match.isChallenger) {
 			addMatchAction(actions, 'accept', match.id, 'Accept challenge', true);
-			addMatchAction(actions, 'decline', match.id, 'Decline');
+			addMatchAction(actions, 'propose-time', match.id, 'Propose new time');
+			const decline = makeMatchElement('button', 'private-match-text-action', 'Decline');
+			decline.type = 'button';
+			decline.dataset.matchAction = 'decline';
+			decline.dataset.matchId = match.id;
+			actions.append(decline);
 		} else if (match.status === 'pending' && match.isChallenger) {
 			addMatchAction(actions, 'resend', match.id, 'Resend invitation email');
 			addMatchAction(actions, 'cancel', match.id, 'Cancel invitation');
+		} else if (match.status === 'accepted' && !postKickoff) {
+			const roomToggle = makeMatchElement('button', 'challenge-primary-button private-match-room-toggle', 'Open match room');
+			roomToggle.type = 'button';
+			roomToggle.dataset.toggleMatchRoom = match.id;
+			roomToggle.setAttribute('aria-expanded', 'false');
+			roomToggle.setAttribute('aria-controls', `match-room-${match.id}`);
+			actions.append(roomToggle);
 		} else if (match.canReport && ['accepted', 'awaiting-opponent'].includes(match.status) &&
 			Date.now() >= Date.parse(match.scheduledAt) + 20 * 60 * 1000) {
 			addMatchAction(actions, 'walkover', match.id, 'Claim 3–0 walkover');
@@ -2992,16 +3119,47 @@ const renderMatchCards = (matches) => {
 			card.append(makeMatchElement('p', 'challenge-awaiting-note', 'Both players must report the same score with a screenshot. The owner then reviews the evidence.'));
 		}
 		if (actions.childElementCount) card.append(actions);
-		if (match.canReport && match.status !== 'cancelled') {
+		if (match.canReport && match.status !== 'cancelled' && match.status !== 'accepted') {
 			card.append(match.playerReportSubmitted
 				? makeMatchElement('p', 'challenge-awaiting-note', 'Your private report has been sent to league administrators.')
 				: makePlayerReportForm(match));
 		}
-		if (!['declined', 'cancelled'].includes(match.status)) {
+		if (!['declined', 'cancelled', 'accepted'].includes(match.status)) {
 			card.append(makeStreamForm(match));
 		}
-		if (!['approved', 'declined', 'cancelled'].includes(match.status)) {
+		if (!['approved', 'declined', 'cancelled', 'accepted'].includes(match.status)) {
 			card.append(makeMatchChat(match));
+		}
+		if (match.status === 'pending' && match.canReport && !match.isChallenger && !match.rescheduleProposal) {
+			card.append(makeRescheduleForm(match));
+		}
+		if (match.status === 'accepted' && !postKickoff) {
+			const room = makeMatchRoom(match);
+			const roomControls = room.querySelector('.private-match-room-controls');
+			const confirmations = room.querySelector('.private-match-confirmations');
+			const proposalNote = room.querySelector('.private-match-proposal-note');
+			const proposalActions = room.querySelector('.private-match-reschedule-actions');
+			const rescheduleButton = room.querySelector('[data-match-action="propose-time"]');
+			const rescheduleForm = room.querySelector('.match-reschedule-form');
+			roomControls?.remove();
+			confirmations?.remove();
+			proposalNote?.remove();
+			proposalActions?.remove();
+			rescheduleButton?.remove();
+			rescheduleForm?.remove();
+			room.hidden = true;
+			if (roomControls) card.append(roomControls);
+			if (confirmations) card.append(confirmations);
+			if (proposalNote) card.append(proposalNote);
+			if (proposalActions) card.append(proposalActions);
+			if (rescheduleButton || match.canReport) {
+				const scheduledActions = makeMatchElement('div', 'private-match-scheduled-actions');
+				if (rescheduleButton) scheduledActions.append(rescheduleButton);
+				if (match.canReport) scheduledActions.append(makePlayerReportForm(match));
+				card.append(scheduledActions);
+			}
+			if (rescheduleForm) card.append(rescheduleForm);
+			card.append(room);
 		}
 		groups.get(category).element.append(card);
 		cards.push({ card, match, other });
@@ -3300,6 +3458,35 @@ if (document.querySelector('#public-stream-list')) loadPublicStreams();
 document.querySelector('#live-streams-retry')?.addEventListener('click', loadPublicStreams);
 
 document.querySelector('#my-matches-list')?.addEventListener('click', async (event) => {
+	const roomToggle = event.target.closest('[data-toggle-match-room]');
+	if (roomToggle) {
+		const room = roomToggle.closest('[data-match-id]')?.querySelector('.private-match-room');
+		if (!room) return;
+		room.hidden = !room.hidden;
+		roomToggle.setAttribute('aria-expanded', String(!room.hidden));
+		roomToggle.textContent = room.hidden ? 'Open match room' : 'Close match room';
+		if (!room.hidden) {
+			room.focus();
+			room.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		}
+		return;
+	}
+	const streamToggle = event.target.closest('[data-toggle-match-stream]');
+	if (streamToggle) {
+		const room = streamToggle.closest('[data-match-id]')?.querySelector('.private-match-room');
+		const form = room?.querySelector('.match-stream-form');
+		if (!form) return;
+		room.hidden = false;
+		form.hidden = !form.hidden;
+		streamToggle.setAttribute('aria-expanded', String(!form.hidden));
+		if (!form.hidden) form.querySelector('input')?.focus();
+		return;
+	}
+	const closeReschedule = event.target.closest('[data-close-reschedule-form]');
+	if (closeReschedule) {
+		closeReschedule.closest('.match-reschedule-form').hidden = true;
+		return;
+	}
 	const reportButton = event.target.closest('[data-open-problem-report]');
 	if (reportButton) {
 		const card = reportButton.closest('[data-match-id]');
@@ -3314,6 +3501,8 @@ document.querySelector('#my-matches-list')?.addEventListener('click', async (eve
 		const panel = Array.from(document.querySelectorAll('[data-chat-panel]'))
 			.find((item) => item.dataset.chatPanel === matchId);
 		if (!panel) return;
+		const room = panel.closest('.private-match-room');
+		if (room) room.hidden = false;
 		const opening = panel.hidden;
 		panel.hidden = !opening;
 		chatToggle.setAttribute('aria-expanded', String(opening));
@@ -3331,12 +3520,34 @@ document.querySelector('#my-matches-list')?.addEventListener('click', async (eve
 	const button = event.target.closest('[data-match-action]');
 	if (!button) return;
 	const action = button.dataset.matchAction;
+	if (action === 'propose-time') {
+		const form = button.closest('[data-match-id]')?.querySelector('.match-reschedule-form');
+		if (!form) return;
+		form.hidden = !form.hidden;
+		if (!form.hidden) form.querySelector('input')?.focus();
+		return;
+	}
 	if (action === 'walkover' && !window.confirm('Only continue if your opponent did not appear within 20 minutes of kick-off. This immediately records a 3–0 walkover and may update ranked XP. Do you want to submit the claim?')) return;
 	button.disabled = true;
 	try {
 		if (action === 'accept' || action === 'decline') {
 			const response = await matchApi(`/api/matches/${encodeURIComponent(button.dataset.matchId)}/respond`, { method: 'POST', body: JSON.stringify({ action }) });
 			matchMessage(challengeStatusMessage, `Invitation ${action === 'accept' ? 'accepted' : 'declined'}.${response.emailSent ? '' : ' Email notification could not be delivered.'}`, !response.emailSent);
+		} else if (action === 'accept-time' || action === 'decline-time' || action === 'withdraw-time') {
+			const response = await matchApi(`/api/matches/${encodeURIComponent(button.dataset.matchId)}/reschedule`, {
+				method: 'POST',
+				body: JSON.stringify({
+					action: action === 'accept-time' ? 'accept' : action === 'decline-time' ? 'decline' : 'withdraw'
+				})
+			});
+			matchMessage(challengeStatusMessage, `${response.message}${response.emailSent ? '' : ' Email notification could not be delivered.'}`, !response.emailSent);
+		} else if (action === 'toggle-reminder') {
+			const enabled = button.dataset.reminderEnabled !== 'true';
+			await matchApi(`/api/matches/${encodeURIComponent(button.dataset.matchId)}/reminder`, {
+				method: 'PUT',
+				body: JSON.stringify({ enabled })
+			});
+			matchMessage(challengeStatusMessage, enabled ? 'Match reminder enabled.' : 'Match reminder turned off.');
 		} else if (action === 'walkover') {
 			const response = await matchApi(`/api/matches/${encodeURIComponent(button.dataset.matchId)}/walkover`, { method: 'POST', body: '{}' });
 			matchMessage(challengeStatusMessage, `Walkover recorded as ${response.challengerScore}–${response.opponentScore}.`);
@@ -3351,6 +3562,48 @@ document.querySelector('#my-matches-list')?.addEventListener('click', async (eve
 	} catch (error) {
 		matchMessage(challengeStatusMessage, error.message, true);
 		button.disabled = false;
+	}
+});
+
+document.querySelector('#my-matches-list')?.addEventListener('submit', async (event) => {
+	const form = event.target.closest('.match-reschedule-form');
+	if (!form) return;
+	event.preventDefault();
+	const button = form.querySelector('button[type="submit"]');
+	const input = form.elements.scheduledAt;
+	button.disabled = true;
+	try {
+		const response = await matchApi(`/api/matches/${encodeURIComponent(form.dataset.matchId)}/reschedule`, {
+			method: 'POST',
+			body: JSON.stringify({
+				action: 'propose',
+				scheduledAt: new Date(input.value).toISOString(),
+				timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+			})
+		});
+		matchMessage(challengeStatusMessage, `${response.message}${response.emailSent ? '' : ' Email notification could not be delivered.'}`, !response.emailSent);
+		await loadChallengeData();
+	} catch (error) {
+		matchMessage(challengeStatusMessage, error.message, true);
+		button.disabled = false;
+	}
+});
+
+document.querySelector('#my-matches-list')?.addEventListener('change', async (event) => {
+	const checkbox = event.target.closest('[data-match-confirmation]');
+	if (!checkbox) return;
+	checkbox.disabled = true;
+	try {
+		await matchApi(`/api/matches/${encodeURIComponent(checkbox.dataset.matchId)}/confirmations`, {
+			method: 'PUT',
+			body: JSON.stringify({ key: checkbox.dataset.matchConfirmation, checked: checkbox.checked })
+		});
+		matchMessage(challengeStatusMessage, 'Match confirmation saved.');
+		await loadChallengeData();
+	} catch (error) {
+		matchMessage(challengeStatusMessage, error.message, true);
+		checkbox.checked = !checkbox.checked;
+		checkbox.disabled = false;
 	}
 });
 

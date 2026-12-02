@@ -259,6 +259,157 @@ const saveUsers = database.transaction((users) => {
     upsertUser.run(userParameters(email, user));
   }
 });
+
+const rescheduleMatch = async (req, res) => {
+  const matches = readMatches();
+  const match = matches[req.params.id];
+  if (!match) return res.status(404).json({ message: 'Match not found.' });
+  const users = readUsers();
+  const email = matchParticipantEmailForRequest(req, match, users);
+  if (!email) return res.status(401).json({ message: 'Only the players in this match can propose or confirm a new time.' });
+  const action = String(req.body?.action || '');
+  const otherEmail = email === match.challengerEmail ? match.opponentEmail : match.challengerEmail;
+  const other = users[otherEmail];
+  const player = users[email];
+  const pendingProposalAuthor = match.rescheduleProposal?.proposedBy;
+  if (!other || !player) return res.status(404).json({ message: 'Both player profiles must be available to update this match.' });
+
+  if (action === 'propose') {
+    if (!['pending', 'accepted'].includes(match.status) || Date.parse(match.scheduledAt) <= Date.now()) {
+      return res.status(409).json({ message: 'Only an upcoming invitation or scheduled match can be rescheduled.' });
+    }
+    if (match.status === 'pending' && email !== match.opponentEmail) {
+      return res.status(403).json({ message: 'Only the invited player can propose a different time before accepting.' });
+    }
+    if (match.rescheduleProposal) return res.status(409).json({ message: 'A new-time proposal is already waiting for a response.' });
+    const scheduledTime = Date.parse(String(req.body?.scheduledAt || ''));
+    const timeZone = normalizedTimeZone(req.body?.timeZone);
+    if (!Number.isFinite(scheduledTime) || scheduledTime < Date.now() + 5 * 60 * 1000 || scheduledTime > Date.now() + 60 * 24 * 60 * 60 * 1000) {
+      return res.status(400).json({ message: 'Choose a new time at least 5 minutes from now and within the next 60 days.' });
+    }
+    if (!timeZone) return res.status(400).json({ message: 'A valid local time zone is required.' });
+    match.rescheduleProposal = {
+      scheduledAt: new Date(scheduledTime).toISOString(),
+      timeZone,
+      proposedBy: email,
+      proposedAt: new Date().toISOString()
+    };
+  } else if (action === 'accept' || action === 'decline' || action === 'withdraw') {
+    const proposal = match.rescheduleProposal;
+    if (!proposal) return res.status(409).json({ message: 'There is no new-time proposal waiting for a response.' });
+    if (!['pending', 'accepted'].includes(match.status) || Date.parse(proposal.scheduledAt) <= Date.now()) {
+      return res.status(409).json({ message: 'This new-time proposal is no longer available.' });
+    }
+    if (action === 'withdraw' && proposal.proposedBy !== email) {
+      return res.status(403).json({ message: 'Only the player who proposed the new time can withdraw it.' });
+    }
+    if (action !== 'withdraw' && proposal.proposedBy === email) {
+      return res.status(403).json({ message: 'The other player must respond to your new-time proposal.' });
+    }
+    if (action === 'accept') {
+      match.scheduledAt = proposal.scheduledAt;
+      match.timeZone = proposal.timeZone;
+      match.reminderSentTo = {};
+      match.confirmations = {};
+    }
+    match.rescheduleProposal = null;
+  } else {
+    return res.status(400).json({ message: 'Choose propose, accept, decline, or withdraw.' });
+  }
+
+  writeMatches(matches);
+  const notificationRecipient = action === 'propose' ? other : users[pendingProposalAuthor];
+  if (!notificationRecipient) return res.status(404).json({ message: 'The other player profile is unavailable.' });
+  let emailSent = true;
+  try {
+    const token = createToken();
+    const recipientRole = notificationRecipient.email === match.challengerEmail ? 'challenger' : 'opponent';
+    await sendEmail({
+      to: notificationRecipient.email,
+      subject: action === 'propose'
+        ? `${player.gamerTag} proposed a new match time`
+        : action === 'withdraw'
+          ? `${player.gamerTag} withdrew a new-time proposal`
+          : `${player.gamerTag} responded to the new match time`,
+      html: emailLayout(
+        action === 'propose' ? 'New match time proposed' : action === 'withdraw' ? 'New-time proposal withdrawn' : `New time ${action === 'accept' ? 'confirmed' : 'declined'}`,
+        action === 'propose'
+          ? `${player.gamerTag} proposed ${formatMatchTime(match.rescheduleProposal.scheduledAt, match.rescheduleProposal.timeZone)} (${match.rescheduleProposal.timeZone}).`
+          : action === 'accept'
+            ? `${player.gamerTag} confirmed the new match time: ${formatMatchTime(match.scheduledAt, match.timeZone)} (${match.timeZone}).`
+            : action === 'withdraw'
+              ? `${player.gamerTag} withdrew the proposed match time.`
+              : `${player.gamerTag} declined the proposed match time.`,
+        privateMatchUrl(match.id, token),
+        'Open private match',
+        notificationRecipient.firstName,
+        'This private link expires in 180 days. Do not forward it; it grants access to this match only.'
+      )
+    });
+    match.accessTokens ||= {};
+    match.accessTokens[notificationRecipient.email] = { tokenHash: hashToken(token), expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000 };
+    match.emailStatus ||= {};
+    match.emailStatus[recipientRole] = 'sent';
+  } catch (error) {
+    console.error(`Match time update email failed for match ${match.id}:`, error);
+    emailSent = false;
+    match.emailStatus ||= {};
+    match.emailStatus[notificationRecipient.email === match.challengerEmail ? 'challenger' : 'opponent'] = 'failed';
+  }
+  writeMatches(matches);
+  res.json({
+    ok: true,
+    emailSent,
+    message: action === 'propose'
+      ? 'New time proposed.'
+      : action === 'accept'
+        ? 'New match time confirmed.'
+        : action === 'decline'
+          ? 'New-time proposal declined.'
+          : 'New-time proposal withdrawn.',
+    match: publicMatch(match, email, users, findSessionUser(req, users)?.email === email)
+  });
+};
+
+const updateMatchReminder = (req, res) => {
+  const matches = readMatches();
+  const match = matches[req.params.id];
+  if (!match) return res.status(404).json({ message: 'Match not found.' });
+  const users = readUsers();
+  const email = matchParticipantEmailForRequest(req, match, users);
+  if (!email) return res.status(401).json({ message: 'Only a player in this match can update their reminder.' });
+  if (match.status !== 'accepted' || Date.parse(match.scheduledAt) <= Date.now()) {
+    return res.status(409).json({ message: 'Reminders can only be changed for upcoming scheduled matches.' });
+  }
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ message: 'Choose whether your reminder is enabled.' });
+  match.reminderEnabledByEmail ||= {};
+  match.reminderEnabledByEmail[email] = req.body.enabled;
+  match.reminderSentTo ||= {};
+  if (req.body.enabled) delete match.reminderSentTo[email];
+  writeMatches(matches);
+  res.json({ ok: true, reminderEnabled: req.body.enabled });
+};
+
+const updateMatchConfirmations = (req, res) => {
+  const matches = readMatches();
+  const match = matches[req.params.id];
+  if (!match) return res.status(404).json({ message: 'Match not found.' });
+  const users = readUsers();
+  const email = matchParticipantEmailForRequest(req, match, users);
+  if (!email) return res.status(401).json({ message: 'Only a player in this match can confirm its details.' });
+  if (match.status !== 'accepted' || match.rescheduleProposal) {
+    return res.status(409).json({ message: 'Confirmations are available after both players agree on the match time.' });
+  }
+  const key = String(req.body?.key || '');
+  if (!['rulesReviewed', 'settingsAgreed'].includes(key) || typeof req.body?.checked !== 'boolean') {
+    return res.status(400).json({ message: 'Choose a valid match confirmation.' });
+  }
+  match.confirmations ||= {};
+  match.confirmations[email] ||= {};
+  match.confirmations[email][key] = req.body.checked;
+  writeMatches(matches);
+  res.json({ ok: true });
+};
 const readUsers = () => {
   const users = Object.fromEntries(selectUsers.all().map(({ email, profile_json }) => [email, JSON.parse(profile_json)]));
   const usersByEmail = new Map(Object.entries(users).map(([email, user]) => [
@@ -604,6 +755,20 @@ const publicMatch = (match, currentEmail, users, canReport = false) => {
     timeZone: match.timeZone || 'UTC',
     streamUrl: match.streamUrl || null,
     reminderMinutes: match.reminderMinutes,
+    reminderEnabled: match.reminderEnabledByEmail?.[currentEmail] !== false,
+    rescheduleProposal: match.rescheduleProposal ? {
+      scheduledAt: match.rescheduleProposal.scheduledAt,
+      timeZone: match.rescheduleProposal.timeZone,
+      proposedAt: match.rescheduleProposal.proposedAt,
+      proposedByYou: match.rescheduleProposal.proposedBy === currentEmail
+    } : null,
+    confirmations: {
+      timeConfirmed: match.status === 'accepted' && !match.rescheduleProposal,
+      rulesReviewedByYou: Boolean(match.confirmations?.[currentEmail]?.rulesReviewed),
+      rulesReviewedByOpponent: Boolean(match.confirmations?.[isChallenger ? match.opponentEmail : match.challengerEmail]?.rulesReviewed),
+      settingsAgreedByYou: Boolean(match.confirmations?.[currentEmail]?.settingsAgreed),
+      settingsAgreedByOpponent: Boolean(match.confirmations?.[isChallenger ? match.opponentEmail : match.challengerEmail]?.settingsAgreed)
+    },
     status: match.status,
     createdAt: match.createdAt,
     acceptedAt: match.acceptedAt || null,
@@ -1176,6 +1341,10 @@ app.use(express.static(ROOT, {
     if (/\.(html|json|webmanifest)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
   }
 }));
+
+app.post('/api/matches/:id/reschedule', rescheduleMatch);
+app.put('/api/matches/:id/reminder', updateMatchReminder);
+app.put('/api/matches/:id/confirmations', updateMatchConfirmations);
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, emailDelivery: Boolean(mailer), ownerConfigured: Boolean(OWNER_EMAIL), ownerReviewConfigured: Boolean(OWNER_EMAIL && OWNER_REVIEW_TOKEN.length >= 32) });
@@ -2218,6 +2387,11 @@ app.post('/api/matches', async (req, res) => {
     streamUrl,
     streamUpdatedAt: streamUrl ? new Date().toISOString() : null,
     reminderMinutes,
+    reminderEnabledByEmail: {
+      [challenger.email]: true,
+      [opponent.email]: true
+    },
+    confirmations: {},
     status: 'pending',
     createdAt: new Date().toISOString(),
     acceptedAt: null,
@@ -2293,7 +2467,10 @@ app.post('/api/matches/:id/respond', async (req, res) => {
   const challenger = users[match.challengerEmail];
   const opponent = users[match.opponentEmail];
   match.status = action === 'accept' ? 'accepted' : 'declined';
-  if (action === 'accept') match.acceptedAt = new Date().toISOString();
+  if (action === 'accept') {
+    match.acceptedAt = new Date().toISOString();
+    match.confirmations = {};
+  }
   writeMatches(matches);
   const challengerToken = createToken();
   let emailSent = true;
@@ -4025,6 +4202,7 @@ const sendMatchReminders = async () => {
     if (!challenger || !opponent) continue;
     match.reminderSentTo ||= {};
     for (const [recipient, other] of [[challenger, opponent], [opponent, challenger]]) {
+      if (match.reminderEnabledByEmail?.[recipient.email] === false) continue;
       if (match.reminderSentTo[recipient.email]) continue;
       const token = createToken();
       try {
