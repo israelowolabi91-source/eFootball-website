@@ -545,6 +545,25 @@
 
     // Edit User Modal
     const modalEditUser = document.getElementById('modal-edit-user');
+    const awardTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+    const awardThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
+    const awardEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
+    const awardIcons = { badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈', 'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐' };
+    const renderAwardPreview = () => {
+        const preview = document.getElementById('admin-award-preview');
+        if (!preview) return;
+        const type = document.getElementById('award-type-input').value;
+        const theme = document.getElementById('award-theme-input').value;
+        const effect = document.getElementById('award-effect-input').value;
+        const title = document.getElementById('award-title-input').value.trim() || 'Season MVP';
+        const pill = document.createElement('span');
+        pill.className = `player-prize-pill prize-${type} prize-theme-${theme} prize-effect-${effect}`;
+        const icon = document.createElement('span');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = awardIcons[type] || '🏅';
+        pill.append(icon, document.createTextNode(title));
+        preview.replaceChildren(pill);
+    };
     const renderEditUserAwards = () => {
         const list = document.getElementById('edit-user-awards-list');
         const count = document.getElementById('edit-user-award-count');
@@ -553,8 +572,12 @@
         if (count) count.textContent = `${editingAwards.length} / 20`;
         if (add) add.disabled = editingAwards.length >= 20;
         if (!editingAwards.length) { list.innerHTML = '<p>No prizes awarded yet.</p>'; return; }
-        const icons = { badge: '✦', cup: '🏆', medal: '🏅' };
-        list.innerHTML = editingAwards.map((award) => `<div class="admin-award-existing-item"><span class="player-prize-pill prize-${escapeHtml(award.type)} prize-theme-${escapeHtml(award.theme)} prize-effect-${escapeHtml(award.effect)}"><span aria-hidden="true">${icons[award.type] || '🏅'}</span>${escapeHtml(award.title)}</span><button type="button" data-remove-award="${escapeHtml(award.id)}" aria-label="Remove ${escapeHtml(award.title)}">Remove</button></div>`).join('');
+        list.innerHTML = editingAwards.map((award) => {
+            const type = awardTypes.includes(award.type) ? award.type : 'medal';
+            const theme = awardThemes.includes(award.theme) ? award.theme : 'gold';
+            const effect = awardEffects.includes(award.effect) ? award.effect : 'shine';
+            return `<div class="admin-award-existing-item"><span class="player-prize-pill prize-${type} prize-theme-${theme} prize-effect-${effect}"><span aria-hidden="true">${awardIcons[type]}</span>${escapeHtml(award.title)}</span><button type="button" data-remove-award="${escapeHtml(award.id)}" aria-label="Remove ${escapeHtml(award.title)}">Remove</button></div>`;
+        }).join('');
     };
     document.getElementById('users-tbody')?.addEventListener('click', (e) => {
         const btnEdit = e.target.closest('.btn-action.edit');
@@ -582,6 +605,7 @@
             document.getElementById('edit-user-award-feedback').textContent = '';
             editingAwards = Array.isArray(user.awards) ? user.awards.map((award) => ({ ...award })) : [];
             renderEditUserAwards();
+            renderAwardPreview();
 
             modalEditUser.showModal();
         }
@@ -636,7 +660,12 @@
         titleInput.value = '';
         feedback.textContent = `${title} added. Save player changes to publish the prize.`;
         renderEditUserAwards();
+        renderAwardPreview();
         titleInput.focus();
+    });
+    ['award-title-input', 'award-type-input', 'award-theme-input', 'award-effect-input'].forEach((id) => {
+        const control = document.getElementById(id);
+        control?.addEventListener(control.tagName === 'INPUT' ? 'input' : 'change', renderAwardPreview);
     });
     document.getElementById('edit-user-awards-list')?.addEventListener('click', (event) => {
         const remove = event.target.closest('[data-remove-award]');

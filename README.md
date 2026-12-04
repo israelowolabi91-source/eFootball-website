@@ -11,6 +11,10 @@ npm start
 
 Open `http://localhost:3000` in the browser. Do not open pages directly as `file://` URLs; the site loads account and match data from the server. Create an account and verify its email before signing in. The Match Centre uses the signed-in account as the challenger; profile selection is never trusted from the browser.
 
+## Install and offline access
+
+On supported browsers, use the browser’s install option to add Tim eFootball League to your device. Successfully visited page shells can be reopened offline, and an offline page is shown for pages that have not been cached. Match actions, sign-in, tournament registration, community activity, and all live or personal data still require an internet connection; the site does not store those API responses for offline use.
+
 ## Configure match challenges
 
 Copy `.env.example` to `.env` and configure SMTP with a verified sender. For Gmail SMTP, use a Google App Password, never your normal Gmail password. Set `BASE_URL` to the public HTTPS origin when deploying; invitation and private match links use this value.

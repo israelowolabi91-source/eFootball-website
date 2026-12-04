@@ -543,6 +543,10 @@
 .admin-award-add-button:hover { border-color:rgba(244,183,47,.52); background:rgba(244,183,47,.15); }
 .admin-award-add-button:disabled { opacity:.5; cursor:not-allowed; }
 .admin-award-feedback { min-height:1em; margin:7px 0 0; color:#a9bad0; font-size:.64rem; }
+.admin-award-preview-wrap { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:11px; padding:10px 12px; border:1px dashed rgba(244,183,47,.2); border-radius:10px; background:radial-gradient(ellipse at 0 50%,rgba(244,183,47,.08),transparent 48%),rgba(4,14,26,.42); }
+.admin-award-preview-wrap > span { color:#9aacbf; font-size:.56rem; font-weight:900; letter-spacing:.13em; }
+.admin-award-preview { display:flex; min-width:0; flex:1 1 auto; }
+.admin-award-preview .player-prize-pill { max-width:100%; }
 @media(max-width:700px) { .admin-award-add-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-award-add-grid label:first-child { grid-column:1/-1; } }
 @media(max-width:420px) { .admin-award-add-grid { grid-template-columns:1fr; } .admin-award-add-grid label:first-child { grid-column:auto; } }
 .admin-season-form-card { margin:0 0 22px; padding:clamp(16px,2.4vw,24px); border:1px solid rgba(244,183,47,.2); border-radius:16px; background:radial-gradient(ellipse at 100% 0,rgba(244,183,47,.08),transparent 45%),linear-gradient(145deg,rgba(17,39,66,.94),rgba(8,22,40,.96)); }

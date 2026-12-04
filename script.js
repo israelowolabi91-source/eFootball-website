@@ -18,15 +18,18 @@ if (document.body.classList.contains('app-page')) {
 	});
 }
 
-const playerPrizeSymbols = { badge: '✦', cup: '🏆', medal: '🏅' };
+const playerPrizeSymbols = {
+	badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈',
+	'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐'
+};
 const appendPlayerPrizes = (parent, awards, { compact = true, limit = 3 } = {}) => {
 	if (!Array.isArray(awards) || !awards.length) return null;
 	const rack = document.createElement('span');
 	rack.className = `player-prize-rack${compact ? ' is-compact' : ''}`;
 	rack.setAttribute('aria-label', `${awards.length} player prize${awards.length === 1 ? '' : 's'}`);
-	const types = ['badge', 'cup', 'medal'];
-	const themes = ['gold', 'ice', 'violet', 'crimson', 'emerald'];
-	const effects = ['shine', 'pulse', 'sparkle'];
+	const types = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+	const themes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
+	const effects = ['shine', 'pulse', 'sparkle', 'reveal'];
 	awards.slice(0, limit).forEach((award) => {
 		const type = types.includes(award.type) ? award.type : 'medal';
 		const theme = themes.includes(award.theme) ? award.theme : 'gold';
@@ -1240,8 +1243,8 @@ const onboardingClose = document.querySelector('#onboarding-close');
 const onboardingSteps = [
 	{
 		kicker: 'WELCOME · 01 / 04',
-		title: 'Hey, player! Ready to get started?',
-		description: 'I’m Kicki, your league guide. Create a player account to enter events, set up matches, and keep your results together.',
+		title: 'Welcome to the league, captain.',
+		description: 'I’m Kicki. Let’s find your next match, explore tournaments, and keep every result on record.',
 		links: [
 			{ label: 'Create your account', href: 'signup.html', icon: '↗' },
 			{ label: 'Already a player? Sign in', href: 'login.html', icon: '↗' }
@@ -1275,6 +1278,8 @@ const onboardingSteps = [
 	}
 ];
 let activeOnboardingStep = 0;
+let onboardingCloseTimer;
+let mascotReactionTimer;
 
 const renderOnboardingStep = () => {
 	if (!onboardingDialog) return;
@@ -1283,6 +1288,7 @@ const renderOnboardingStep = () => {
 
 	const mascot = document.querySelector('#onboarding-mascot');
 	const interactionStatus = document.querySelector('#mascot-interaction-status');
+	const reactionBubble = document.querySelector('#mascot-reaction-bubble');
 	const speechMark = document.querySelector('.mascot-speech-mark');
 	if (mascot) {
 		mascot.dataset.step = String(activeOnboardingStep + 1);
@@ -1291,6 +1297,11 @@ const renderOnboardingStep = () => {
 		window.requestAnimationFrame(() => mascot.classList.add('mascot-step-react'));
 	}
 	if (interactionStatus) interactionStatus.textContent = '';
+	if (reactionBubble) {
+		reactionBubble.textContent = '';
+		reactionBubble.classList.remove('is-visible');
+	}
+	window.clearTimeout(mascotReactionTimer);
 	if (speechMark) speechMark.textContent = activeOnboardingStep === onboardingSteps.length - 1 ? '✓' : String(activeOnboardingStep + 1);
 
 	if (onboardingTitle) onboardingTitle.textContent = step.title;
@@ -1323,7 +1334,6 @@ const renderOnboardingStep = () => {
 
 const onboardingMascot = document.querySelector('#onboarding-mascot');
 const mascotInteractionStatus = document.querySelector('#mascot-interaction-status');
-let mascotReactionTimer;
 onboardingMascot?.addEventListener('pointermove', (event) => {
 	if (event.pointerType === 'touch') return;
 	const bounds = onboardingMascot.getBoundingClientRect();
@@ -1338,43 +1348,62 @@ onboardingMascot?.addEventListener('pointerleave', () => {
 });
 onboardingMascot?.addEventListener('click', () => {
 	const reactions = [
-		'Kicki says: Ready to start your season? I’ll show you around.',
-		'Kicki says: Your verified results and quick links are right here.',
-		'Kicki says: Pick the event format and schedule that suit you.',
-		'Kicki says: Good luck out there. Your approved results keep your record up to date.'
+		'Kick-off starts with one good match!',
+		'Every verified result tells your story.',
+		'Choose your tournament and play your way.',
+		'Good luck out there. I’m cheering for you!'
 	];
 	const speechMark = document.querySelector('.mascot-speech-mark');
+	const reactionBubble = document.querySelector('#mascot-reaction-bubble');
+	const reaction = reactions[activeOnboardingStep] || reactions[0];
 	onboardingMascot.classList.remove('mascot-step-react');
 	onboardingMascot.classList.remove('mascot-user-react');
 	window.requestAnimationFrame(() => onboardingMascot.classList.add('mascot-user-react'));
 	if (speechMark) speechMark.textContent = '⚽';
-	if (mascotInteractionStatus) mascotInteractionStatus.textContent = reactions[activeOnboardingStep] || reactions[0];
+	if (mascotInteractionStatus) mascotInteractionStatus.textContent = reaction;
+	if (reactionBubble) {
+		reactionBubble.textContent = reaction;
+		reactionBubble.classList.add('is-visible');
+	}
 	window.clearTimeout(mascotReactionTimer);
 	mascotReactionTimer = window.setTimeout(() => {
 		onboardingMascot.classList.remove('mascot-user-react');
+		reactionBubble?.classList.remove('is-visible');
 		if (speechMark) speechMark.textContent = activeOnboardingStep === onboardingSteps.length - 1 ? '✓' : String(activeOnboardingStep + 1);
-	}, 1700);
+	}, 2400);
 });
 
 const openOnboarding = () => {
 	if (!onboardingDialog) return;
+	window.clearTimeout(onboardingCloseTimer);
+	onboardingDialog.classList.remove('is-closing');
 	activeOnboardingStep = 0;
 	renderOnboardingStep();
 	if (!onboardingDialog.open) onboardingDialog.showModal();
 	onboardingHelp?.setAttribute('aria-expanded', 'true');
-	onboardingNext?.focus();
+	onboardingClose?.focus({ preventScroll: true });
 };
 
 const finishOnboarding = () => {
 	if (!onboardingDialog) return;
+	if (!onboardingDialog.open || onboardingDialog.classList.contains('is-closing')) return;
 	try {
 		localStorage.setItem(ONBOARDING_KEY, 'true');
 	} catch {
 		// Storage can be unavailable in privacy modes.
 	}
-	if (onboardingDialog.open) onboardingDialog.close();
 	onboardingHelp?.setAttribute('aria-expanded', 'false');
-	onboardingHelp?.focus();
+	const close = () => {
+		onboardingDialog.classList.remove('is-closing');
+		if (onboardingDialog.open) onboardingDialog.close();
+		onboardingHelp?.focus({ preventScroll: true });
+	};
+	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		close();
+		return;
+	}
+	onboardingDialog.classList.add('is-closing');
+	onboardingCloseTimer = window.setTimeout(close, 180);
 };
 
 if (onboardingDialog) {
@@ -1417,46 +1446,42 @@ if (onboardingDialog) {
 }
 
 const guideTips = {
-	'tournaments.html': {
-		message: 'Compare the open events, check each event’s rules, then choose one that fits your schedule.',
-		label: 'Explore open events',
-		href: '#tournament-grid-section'
-	},
-	'matches.html': {
-		message: 'Choose a player in the directory to send a match challenge. Use the Match Centre to follow updates and report your score.',
-		label: 'Start in the player directory',
-		href: '#player-directory'
-	},
-	'cup.html': {
-		message: 'Check the published format and bracket first. The organiser’s event details explain eligibility and registration.',
-		label: 'See the Cup details',
-		href: '#cup-title'
-	},
-	'rankings.html': {
-		message: 'Search and sort verified player records. Approved ranked results determine ratings and standings.',
-		label: 'Browse player standings',
-		href: '#players-panel'
-	},
-	'play.html': {
-		message: 'Start with the readiness checklist, then explore the tactics tools and match rules.',
-		label: 'Get started',
-		href: '#get-started'
-	},
-	'profile.html': {
-		message: 'Keep your gamer tag and platform details current here. Your verified results and rating are saved to your profile.',
-		label: 'Open your profile',
-		href: '#profile-shell'
-	},
-	'login.html': {
-		message: 'Sign in with the email you verified when you created your player account.',
-		label: 'Go to sign in',
-		href: '#signin-email'
-	},
-	'signup.html': {
-		message: 'Create your player profile, then verify your email before signing in.',
-		label: 'Create your player profile',
-		href: '#signup-form'
-	}
+	'tournaments.html': [
+		{ message: 'Pick an open event, check the format and rules, then follow its registration steps.', label: 'Explore open events', href: '#tournament-grid-section' },
+		{ message: 'Find a competition that fits your schedule; the organiser’s details explain how to enter.', label: 'Explore open events', href: '#tournament-grid-section' }
+	],
+	'matches.html': [
+		{ message: 'Looking for a rival? Browse the player directory, agree a time, then follow the challenge in Match Centre.', label: 'Start in the player directory', href: '#player-directory' },
+		{ message: 'Before kick-off, check your opponent’s profile and keep match updates in the Match Centre.', label: 'Start in the player directory', href: '#player-directory' }
+	],
+	'community.html': [
+		{ message: 'Share tactics, celebrate good matches, and keep every conversation respectful.', label: 'Join the conversation', href: '#community-feed' },
+		{ message: 'Post a clear match invite, be welcoming, and give fellow players a fair game.', label: 'Join the conversation', href: '#community-feed' }
+	],
+	'cup.html': [
+		{ message: 'Check the published format and bracket first; event details cover eligibility and registration.', label: 'See the Cup details', href: '#cup-title' },
+		{ message: 'Ready for cup football? Review the bracket and organiser’s instructions before entering.', label: 'See the Cup details', href: '#cup-title' }
+	],
+	'rankings.html': [
+		{ message: 'Approved ranked results move your rating. Sort the verified table to find your next challenge.', label: 'Browse player standings', href: '#players-panel' },
+		{ message: 'Every approved ranked fixture counts toward the standings. Find your rivals in the player table.', label: 'Browse player standings', href: '#players-panel' }
+	],
+	'play.html': [
+		{ message: 'Start with the readiness checklist, then explore the tactics tools and match rules.', label: 'Get started', href: '#get-started' },
+		{ message: 'A little prep goes a long way. Check the rules, sharpen your tactics, then get out and play.', label: 'Get started', href: '#get-started' }
+	],
+	'profile.html': [
+		{ message: 'Keep your gamer tag and platform current; your verified results and rating live here.', label: 'Open your profile', href: '#profile-shell' },
+		{ message: 'Your player profile brings your league details and verified progress together.', label: 'Open your profile', href: '#profile-shell' }
+	],
+	'login.html': [
+		{ message: 'Sign in with the email you verified when you created your player account.', label: 'Go to sign in', href: '#signin-email' },
+		{ message: 'Back for another match? Sign in with your verified player email to get moving.', label: 'Go to sign in', href: '#signin-email' }
+	],
+	'signup.html': [
+		{ message: 'Create your player profile, then verify your email before signing in.', label: 'Create your player profile', href: '#signup-form' },
+		{ message: 'New to the league? Set up your profile and verify your email to join the action.', label: 'Create your player profile', href: '#signup-form' }
+	]
 };
 
 const guidePath = location.pathname.split('/').pop() || 'index.html';
@@ -1468,28 +1493,35 @@ if (!guideButton) {
 	guideButton.type = 'button';
 	guideButton.setAttribute('aria-controls', 'guide-tip');
 	guideButton.setAttribute('aria-expanded', 'false');
-	guideButton.innerHTML = '<span class="onboarding-help-icon"><img src="favicon.png" alt=""></span><span>Ask Kicki</span>';
+	guideButton.innerHTML = '<span class="onboarding-help-icon"><img src="kicki.svg" alt="" aria-hidden="true"></span><span>Ask Kicki</span>';
 	document.body.append(guideButton);
 }
-guideButton.setAttribute('aria-haspopup', onboardingDialog ? 'dialog' : 'true');
+guideButton.setAttribute('aria-haspopup', 'dialog');
 guideButton.setAttribute('aria-controls', onboardingDialog ? 'onboarding-dialog' : 'guide-tip');
 guideButton.setAttribute('aria-expanded', 'false');
 
 const guideTip = document.createElement('aside');
 guideTip.className = 'guide-tip';
 guideTip.id = 'guide-tip';
-guideTip.setAttribute('aria-label', 'Kicki’s page tip');
+guideTip.setAttribute('role', 'dialog');
+guideTip.setAttribute('aria-modal', 'false');
+guideTip.setAttribute('aria-labelledby', 'guide-tip-title');
 guideTip.hidden = true;
 const guideTipHeader = document.createElement('div');
 guideTipHeader.className = 'guide-tip-header';
 const guideTipIdentity = document.createElement('span');
 guideTipIdentity.className = 'guide-tip-identity';
+const guideTipAvatar = document.createElement('span');
+guideTipAvatar.className = 'guide-tip-avatar';
 const guideTipLogo = document.createElement('img');
-guideTipLogo.src = 'favicon.png';
+guideTipLogo.src = 'kicki.svg';
 guideTipLogo.alt = '';
+guideTipLogo.setAttribute('aria-hidden', 'true');
+guideTipAvatar.append(guideTipLogo);
 const guideTipName = document.createElement('strong');
+guideTipName.id = 'guide-tip-title';
 guideTipName.textContent = 'KICKI’S QUICK TIP';
-guideTipIdentity.append(guideTipLogo, guideTipName);
+guideTipIdentity.append(guideTipAvatar, guideTipName);
 const guideTipClose = document.createElement('button');
 guideTipClose.className = 'guide-tip-close';
 guideTipClose.type = 'button';
@@ -1498,60 +1530,76 @@ guideTipClose.textContent = '×';
 guideTipHeader.append(guideTipIdentity, guideTipClose);
 const guideTipMessage = document.createElement('p');
 guideTipMessage.className = 'guide-tip-message';
+guideTipMessage.setAttribute('role', 'status');
 const guideTipAction = document.createElement('a');
 guideTipAction.className = 'guide-tip-action';
 guideTip.append(guideTipHeader, guideTipMessage, guideTipAction);
 document.body.append(guideTip);
 
-const guideTipContent = guideTips[guidePath] || {
-	message: 'Use the league navigation to find tournaments, matches, rankings, and player information.',
-	label: 'Explore the league',
-	href: 'index.html'
-};
-guideTipMessage.textContent = guideTipContent.message;
-guideTipAction.textContent = guideTipContent.label;
-guideTipAction.href = guideTipContent.href;
+const guideTipOptions = guideTips[guidePath] || [
+	{ message: 'Your next big moment is one good match away. Use the league navigation to find your place in the action.', label: 'Explore the league', href: 'index.html' },
+	{ message: 'Need a hand? I can point you to matches, tournaments, player rankings, and more.', label: 'Explore the league', href: 'index.html' }
+];
+let lastGuideTipIndex = -1;
+let guideTipOpen = false;
+let guideTipCloseTimer;
+let guideButtonReactionTimer;
 
-const setGuideTipOpen = (isOpen) => {
-	guideTip.hidden = !isOpen;
+const showGuideTipContent = () => {
+	let index = Math.floor(Math.random() * guideTipOptions.length);
+	if (guideTipOptions.length > 1 && index === lastGuideTipIndex) index = (index + 1) % guideTipOptions.length;
+	lastGuideTipIndex = index;
+	const content = guideTipOptions[index];
+	guideTipMessage.textContent = content.message;
+	guideTipAction.textContent = content.label;
+	guideTipAction.href = content.href;
+};
+
+const setGuideTipOpen = (isOpen, restoreFocus = false) => {
+	window.clearTimeout(guideTipCloseTimer);
+	guideTipOpen = isOpen;
 	guideButton.setAttribute('aria-expanded', String(isOpen));
 	if (isOpen) {
-		try {
-			localStorage.setItem(`timLeagueTip:${guidePath}`, 'seen');
-		} catch {
-			// Tips are still available from the guide button without storage.
-		}
+		showGuideTipContent();
+		guideTip.hidden = false;
+		window.requestAnimationFrame(() => {
+			if (guideTipOpen) guideTip.classList.add('is-open');
+		});
+		guideTipClose.focus({ preventScroll: true });
+		return;
 	}
+	guideTip.classList.remove('is-open');
+	if (restoreFocus) guideButton.focus({ preventScroll: true });
+	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		guideTip.hidden = true;
+		return;
+	}
+	guideTipCloseTimer = window.setTimeout(() => {
+		if (!guideTipOpen) guideTip.hidden = true;
+	}, 190);
 };
 if (!onboardingDialog) {
-	guideButton.addEventListener('click', () => setGuideTipOpen(guideTip.hidden));
+	guideButton.addEventListener('click', () => setGuideTipOpen(!guideTipOpen, true));
 }
+guideButton.addEventListener('click', () => {
+	const avatar = guideButton.querySelector('.onboarding-help-icon');
+	avatar?.classList.remove('is-reacting');
+	window.requestAnimationFrame(() => avatar?.classList.add('is-reacting'));
+	window.clearTimeout(guideButtonReactionTimer);
+	guideButtonReactionTimer = window.setTimeout(() => avatar?.classList.remove('is-reacting'), 540);
+});
 guideTipClose.addEventListener('click', () => {
-	setGuideTipOpen(false);
-	guideButton.focus();
+	setGuideTipOpen(false, true);
 });
-guideTipAction.addEventListener('click', () => {
-	try {
-		localStorage.setItem(`timLeagueTip:${guidePath}`, 'seen');
-	} catch {
-		// The guide link remains usable when browser storage is unavailable.
-	}
-	setGuideTipOpen(false);
-});
+guideTipAction.addEventListener('click', () => setGuideTipOpen(false, true));
 document.addEventListener('keydown', (event) => {
-	if (event.key === 'Escape' && !guideTip.hidden) {
-		setGuideTipOpen(false);
-		guideButton.focus();
+	if (event.key === 'Escape' && guideTipOpen) {
+		setGuideTipOpen(false, true);
 	}
 });
-try {
-	if (guidePath !== 'index.html' && !localStorage.getItem(`timLeagueTip:${guidePath}`) &&
-		!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-		window.setTimeout(() => setGuideTipOpen(true), 6000);
-	}
-} catch {
-	if (guidePath !== 'index.html') window.setTimeout(() => setGuideTipOpen(true), 6000);
-}
+document.addEventListener('pointerdown', (event) => {
+	if (guideTipOpen && !guideTip.contains(event.target) && !guideButton.contains(event.target)) setGuideTipOpen(false);
+});
 
 const notificationsToggle = document.querySelector('#notifications-toggle');
 const notificationsPanel = document.querySelector('#notifications-panel');
@@ -2162,8 +2210,16 @@ if (matchesList) {
 	const matchesDataNote = document.querySelector('#matches-data-note');
 	const retryMatchesButton = document.querySelector('#matches-retry');
 	let resultCards = [];
+	let resultLoadError = '';
 
 	const updateMatchList = () => {
+		if (resultLoadError) {
+			if (matchCount) matchCount.textContent = 'Approved results are unavailable.';
+			if (matchesEmptyTitle) matchesEmptyTitle.textContent = 'Unable to load results.';
+			if (matchesEmptyCopy) matchesEmptyCopy.textContent = resultLoadError;
+			if (matchesEmpty) matchesEmpty.hidden = false;
+			return;
+		}
 		const query = matchSearch?.value.trim().toLocaleLowerCase() || '';
 		const visibleCards = resultCards.filter((card) => (card.dataset.search || '').includes(query));
 		if (matchSort?.value === 'oldest') visibleCards.reverse();
@@ -2270,8 +2326,11 @@ if (matchesList) {
 	};
 
 	const loadMatchResults = async () => {
+		resultLoadError = '';
 		if (retryMatchesButton) retryMatchesButton.hidden = true;
 		if (matchesDataNote) matchesDataNote.textContent = 'Loading approved player results...';
+		if (matchCount) matchCount.textContent = 'Loading approved results...';
+		if (matchesEmpty) matchesEmpty.hidden = true;
 		matchesList.replaceChildren();
 		const wakeTimer = window.setTimeout(() => {
 			if (matchesDataNote) matchesDataNote.textContent = 'The server is waking up. Approved results will appear as soon as it responds...';
@@ -2331,11 +2390,10 @@ if (matchesList) {
 			}
 			updateMatchList();
 		} catch (error) {
+			resultLoadError = error.message || 'Approved results could not be loaded.';
 			if (matchesDataNote) matchesDataNote.textContent = 'Results could not be loaded: ' + error.message;
 			if (retryMatchesButton) retryMatchesButton.hidden = false;
-			if (matchesEmptyTitle) matchesEmptyTitle.textContent = 'Unable to load results.';
-			if (matchesEmptyCopy) matchesEmptyCopy.textContent = error.message;
-			if (matchesEmpty) matchesEmpty.hidden = false;
+			updateMatchList();
 		} finally {
 			window.clearTimeout(wakeTimer);
 		}
@@ -2655,12 +2713,12 @@ const makeScoreForm = (match) => {
 	your.input.addEventListener('input', updateScorelinePreview);
 	opponent.input.addEventListener('input', updateScorelinePreview);
 	form.append(scorelinePreview);
-	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · any image format your browser supports · up to 20 MB');
+	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · any image format · up to 100 MB');
 	const evidence = document.createElement('input');
 	evidence.name = 'evidence';
 	evidence.type = 'file';
 	evidence.accept = 'image/*';
-	evidence.setAttribute('aria-label', 'Required match screenshot, any browser-supported image format, maximum 20 megabytes');
+	evidence.setAttribute('aria-label', 'Required match screenshot, any image format, maximum 100 megabytes');
 	evidenceLabel.append(evidence);
 	const evidencePreview = makeMatchElement('div', 'match-evidence-preview');
 	evidencePreview.hidden = true;
@@ -2677,10 +2735,10 @@ const makeScoreForm = (match) => {
 			evidencePreview.replaceChildren();
 			return;
 		}
-		if (file.size > 20 * 1024 * 1024) {
+		if (file.size > 100 * 1024 * 1024) {
 			evidence.value = '';
 			evidencePreview.hidden = true;
-			matchMessage(challengeStatusMessage, 'Choose an image smaller than 20 MB. It will be converted and compressed before upload.', true);
+			matchMessage(challengeStatusMessage, 'Choose an image smaller than 100 MB. It will be converted and compressed before upload.', true);
 			return;
 		}
 		const preview = document.createElement('img');
@@ -2714,17 +2772,51 @@ const makeScoreForm = (match) => {
 		(async () => {
 			let bitmap;
 			try {
-				if (typeof createImageBitmap !== 'function') throw new Error('This browser cannot read this image format. Try exporting the screenshot as PNG or JPEG.');
-				bitmap = await createImageBitmap(file);
+				let imageFile = file;
+				if (/\.hei[cf]$/i.test(file.name || '') || ['image/heic', 'image/heif'].includes((file.type || '').toLowerCase())) {
+					if (!window.heic2any) {
+						await new Promise((resolve, reject) => {
+							const script = document.createElement('script');
+							script.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+							script.onload = resolve;
+							script.onerror = () => reject(new Error('Could not load HEIC image support. Try exporting the screenshot as PNG or JPEG.'));
+							document.head.appendChild(script);
+						});
+					}
+					const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+					imageFile = Array.isArray(converted) ? converted[0] : converted;
+					if (!(imageFile instanceof Blob)) throw new Error('Could not convert this HEIC image. Try exporting it as PNG or JPEG.');
+				}
+				if (typeof createImageBitmap === 'function') {
+					try { bitmap = await createImageBitmap(imageFile); } catch {}
+				}
+				if (!bitmap) {
+					const objectUrl = URL.createObjectURL(imageFile);
+					try {
+						const image = new Image();
+						await new Promise((resolve, reject) => {
+							image.onload = resolve;
+							image.onerror = () => reject(new Error('This browser cannot read this image format. Try exporting the screenshot as PNG or JPEG.'));
+							image.src = objectUrl;
+						});
+						bitmap = image;
+					} finally {
+						URL.revokeObjectURL(objectUrl);
+					}
+				}
 				if (selection !== evidenceSelection || evidence.files?.[0] !== file) return;
-				const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+				if (!bitmap.width || !bitmap.height) throw new Error('Could not read the image dimensions.');
+				const scale = Math.min(1, 3840 / Math.max(bitmap.width, bitmap.height));
 				const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
 				const context = canvas.getContext('2d');
 				if (!context) throw new Error('Could not prepare the screenshot. Try another image.');
 				context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-				let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
-				for (const quality of [0.76, 0.66, 0.56]) if (blob && blob.size > 5 * 1024 * 1024) blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-				if (!blob || blob.size > 5 * 1024 * 1024) throw new Error('This image is still larger than 5 MB after compression. Choose a smaller screenshot.');
+				let blob = null;
+				for (const quality of [0.9, 0.86, 0.82, 0.78, 0.74, 0.7, 0.66]) {
+					blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+					if (blob && blob.size <= 12 * 1024 * 1024) break;
+				}
+				if (!blob || blob.size > 12 * 1024 * 1024) throw new Error('This image is too large to upload after conversion. Choose a smaller screenshot.');
 				const compressedEvidence = await new Promise((resolve, reject) => {
 					const reader = new FileReader();
 					reader.onload = () => resolve(reader.result);
@@ -2739,9 +2831,9 @@ const makeScoreForm = (match) => {
 				previewObjectUrl = null;
 			} catch (error) {
 				if (selection !== evidenceSelection) return;
-				status.textContent = error.message.includes('image format')
+				status.textContent = error.message.includes('image format') || error.message.includes('HEIC')
 					? error.message
-					: 'This image could not be read by your browser. Try PNG, JPEG, or another browser-supported image.';
+					: 'This image could not be read or prepared. Try another image format or a smaller image.';
 				form._compressedEvidence = null;
 			} finally {
 				bitmap?.close();
@@ -2756,7 +2848,7 @@ const makeScoreForm = (match) => {
 		validation.textContent = '';
 		if (!form.elements.yourScore.checkValidity() || !form.elements.opponentScore.checkValidity()) { validation.textContent = 'Enter both scores from 0 to 99.'; return; }
 		if (!evidence.files?.[0]) { validation.textContent = 'Add a screenshot to continue.'; return; }
-		if (!form._compressedEvidence) { validation.textContent = 'Your screenshot is still preparing or could not be compressed. Choose it again or use a smaller image.'; return; }
+		if (!form._compressedEvidence) { validation.textContent = 'Your screenshot is still preparing or could not be converted. Choose it again or use a smaller image.'; return; }
 		reviewPanel.replaceChildren(makeMatchElement('h4', '', 'Confirm your result'), makeMatchElement('p', '', scorelinePreview.textContent), makeMatchElement('img', 'match-review-image'), makeMatchElement('p', '', 'Both players must agree, or an admin reviews it.'));
 		reviewPanel.querySelector('img').src = form._compressedEvidence;
 		const edit = makeMatchElement('button', 'challenge-secondary-button', 'Edit score or screenshot');
@@ -4066,6 +4158,19 @@ if (homeDashboardStatus) {
 				updateText('#dash-user-tier', window.LEAGUE_CONFIG.getTier(personal.rating).name);
 				const progress = document.querySelector('#dash-user-bar');
 				if (progress) progress.style.width = `${personal.rankedPlayers ? Math.max(4, (1 - (personal.rank - 1) / personal.rankedPlayers) * 100) : 0}%`;
+				const rankedForm = document.querySelector('#home-ranked-form');
+				if (rankedForm) {
+					rankedForm.replaceChildren();
+					if (personal.recentResults?.length) {
+						personal.recentResults.slice(0, 5).forEach((match) => {
+							const outcome = match.outcome === 'win' ? 'W' : match.outcome === 'loss' ? 'L' : 'D';
+							const badge = makeNode('span', `home-form-result home-form-${match.outcome}`, outcome);
+							badge.setAttribute('aria-label', `${match.outcome} against ${match.opponent}`);
+							badge.title = `${match.outcome} against ${match.opponent}`;
+							rankedForm.append(badge);
+						});
+					} else rankedForm.append(makeNode('span', '', 'Your approved ranked results will appear here.'));
+				}
 				updateText('#team-name', personal.gamerTag || 'You');
 				const setHomeMatchAvatar = (selector, url, label) => {
 					const frame = document.querySelector(selector);
@@ -4101,6 +4206,27 @@ if (homeDashboardStatus) {
 				updateText('#dash-stat-winrate', '—');
 				updateText('#dash-stat-streak', '—');
 				updateText('#dash-user-caption', 'Sign in to view your ranking');
+				const rankedForm = document.querySelector('#home-ranked-form');
+				if (rankedForm) rankedForm.replaceChildren(makeNode('span', '', 'Sign in to see your latest results.'));
+			}
+
+			if (notificationsList && personal?.matchUpdates?.length) {
+				notificationsList.querySelector('p')?.remove();
+				personal.matchUpdates.slice(0, 5).forEach((update) => {
+					const descriptions = {
+						invitation: `New match invitation from ${update.opponent}`,
+						reschedule: `${update.opponent} proposed a new kick-off time`,
+						'score-confirmation': `Confirm the reported score against ${update.opponent}`
+					};
+					const item = makeNode('a');
+					item.href = 'matches.html#challenges';
+					item.append(makeNode('span', 'notification-icon gold-notification', update.kind === 'score-confirmation' ? '✓' : '⚔'));
+					const content = makeNode('span');
+					content.append(makeNode('strong', '', descriptions[update.kind] || 'Match update'));
+					content.append(makeNode('small', '', [update.competition, update.scheduledAt ? formatDate(update.scheduledAt) : 'Open Match Centre'].filter(Boolean).join(' · ')));
+					item.append(content);
+					notificationsList.prepend(item);
+				});
 			}
 
 			const results = personal?.recentResults?.length ? personal.recentResults : result.recentResults || [];
@@ -4141,6 +4267,163 @@ if (homeDashboardStatus) {
 	homeDashboardRetry?.addEventListener('click', renderHomeDashboard);
 	renderHomeDashboard();
 }
+
+const homeCommunityPulse = document.querySelector('#home-community-pulse');
+if (homeCommunityPulse) {
+	const renderHomeCommunityPulse = async () => {
+		homeCommunityPulse.setAttribute('aria-busy', 'true');
+		try {
+			const response = await fetch('/api/site/community?page=1&sort=latest', { credentials: 'same-origin', cache: 'no-store' });
+			const result = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(result.message || 'Community posts could not be loaded.');
+			homeCommunityPulse.replaceChildren();
+			if (!result.posts?.length) {
+				const empty = document.createElement('article');
+				empty.className = 'home-community-empty';
+				const message = document.createElement('p');
+				message.textContent = 'The community is ready for its next conversation.';
+				const link = document.createElement('a');
+				link.href = 'community.html';
+				link.textContent = 'Be the first to post';
+				empty.append(message, link);
+				homeCommunityPulse.append(empty);
+				return;
+			}
+			const labels = {
+				news: 'eFootball news',
+				discussion: 'Discussion',
+				'looking-friendly': 'Friendly match',
+				'looking-ranked': 'Ranked match'
+			};
+			result.posts.slice(0, 3).forEach((post) => {
+				const card = document.createElement('article');
+				card.className = 'home-community-card';
+				const heading = document.createElement('div');
+				heading.className = 'home-community-card-heading';
+				const type = document.createElement('span');
+				type.textContent = labels[post.type] || 'Community post';
+				const author = document.createElement('span');
+				author.textContent = post.author?.gamerTag || 'League player';
+				heading.append(type, author);
+				const message = document.createElement('p');
+				message.textContent = post.message;
+				const footer = document.createElement('div');
+				footer.className = 'home-community-card-footer';
+				const activity = document.createElement('span');
+				activity.textContent = `♥ ${Number(post.likeCount || 0)}  ·  ${Number(post.commentCount || 0)} comments`;
+				const link = document.createElement('a');
+				link.href = 'community.html';
+				link.textContent = 'Open community';
+				footer.append(activity, link);
+				card.append(heading, message);
+				if (post.tags?.length) {
+					const tags = document.createElement('div');
+					tags.className = 'home-community-tags';
+					post.tags.slice(0, 3).forEach((tag) => {
+						const tagElement = document.createElement('span');
+						tagElement.textContent = `#${tag}`;
+						tags.append(tagElement);
+					});
+					card.append(tags);
+				}
+				card.append(footer);
+				homeCommunityPulse.append(card);
+			});
+		} catch (error) {
+			const message = document.createElement('p');
+			message.className = 'home-community-state';
+			message.textContent = `Community updates are temporarily unavailable: ${error.message}`;
+			const retry = document.createElement('button');
+			retry.type = 'button';
+			retry.className = 'home-community-retry';
+			retry.textContent = 'Try again';
+			retry.addEventListener('click', renderHomeCommunityPulse);
+			homeCommunityPulse.replaceChildren(message, retry);
+		} finally {
+			homeCommunityPulse.setAttribute('aria-busy', 'false');
+		}
+	};
+	void renderHomeCommunityPulse();
+}
+
+const homeMyEvents = document.querySelector('#home-my-events');
+if (homeMyEvents) {
+	const renderHomeMyEvents = async () => {
+		try {
+			const response = await fetch('/api/me/tournaments', { credentials: 'same-origin', cache: 'no-store' });
+			const result = await response.json().catch(() => ({}));
+			homeMyEvents.replaceChildren();
+			if (response.status === 401) {
+				const note = document.createElement('p');
+				note.textContent = 'Sign in to keep track of your tournament registrations.';
+				const link = document.createElement('a');
+				link.className = 'home-event-link';
+				link.href = 'login.html?next=%2Findex.html';
+				link.textContent = 'Sign in to view your events';
+				homeMyEvents.append(note, link);
+				return;
+			}
+			if (!response.ok) throw new Error(result.message || 'Your registrations could not be loaded.');
+			const tournaments = Array.isArray(result.tournaments) ? result.tournaments : [];
+			if (!tournaments.length) {
+				const note = document.createElement('p');
+				note.textContent = 'You have no tournament registrations yet.';
+				const link = document.createElement('a');
+				link.className = 'home-event-link';
+				link.href = 'tournaments.html';
+				link.textContent = 'Find your next event';
+				homeMyEvents.append(note, link);
+				return;
+			}
+			tournaments.sort((a, b) => Date.parse(b.registeredAt || '') - Date.parse(a.registeredAt || ''));
+			tournaments.slice(0, 3).forEach((event) => {
+				const row = document.createElement('a');
+				row.className = 'home-registered-event';
+				row.href = `tournaments.html#event=${encodeURIComponent(event.id)}`;
+				const title = document.createElement('strong');
+				title.textContent = event.title || 'Tournament';
+				const status = document.createElement('small');
+				status.textContent = event.checkedInAt ? 'Checked in' : `Registered · ${event.status || 'See event details'}`;
+				row.append(title, status);
+				homeMyEvents.append(row);
+			});
+		} catch (error) {
+			const message = document.createElement('p');
+			message.textContent = `Your tournament registrations could not load: ${error.message}`;
+			homeMyEvents.replaceChildren(message);
+		}
+	};
+	void renderHomeMyEvents();
+}
+
+const connectivityStatus = document.createElement('div');
+connectivityStatus.className = 'site-connectivity-status';
+connectivityStatus.setAttribute('role', 'status');
+connectivityStatus.setAttribute('aria-live', 'polite');
+connectivityStatus.hidden = true;
+document.body.append(connectivityStatus);
+let connectivityTimer = 0;
+const updateConnectivityStatus = (isOnline) => {
+	window.clearTimeout(connectivityTimer);
+	if (!isOnline) {
+		connectivityStatus.textContent = 'You’re offline. Cached pages remain available; sign-in, matches, and community actions need a connection.';
+		connectivityStatus.hidden = false;
+		connectivityStatus.dataset.state = 'offline';
+		return;
+	}
+	if (connectivityStatus.dataset.state === 'offline') {
+		connectivityStatus.textContent = 'Connection restored.';
+		connectivityStatus.hidden = false;
+		connectivityStatus.dataset.state = 'online';
+		connectivityTimer = window.setTimeout(() => {
+			connectivityStatus.hidden = true;
+			delete connectivityStatus.dataset.state;
+		}, 3500);
+	}
+};
+window.addEventListener('offline', () => updateConnectivityStatus(false));
+window.addEventListener('online', () => updateConnectivityStatus(true));
+if (!navigator.onLine) updateConnectivityStatus(false);
 
 const cupPage = document.querySelector('.cup-page');
 if (cupPage) {
@@ -4290,7 +4573,7 @@ if (cupPage) {
 }
 
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=52').catch(() => {
+    navigator.serviceWorker.register('./sw.js?v=53').catch(() => {
 		// The interface remains usable when service workers are unavailable.
 	});
 }

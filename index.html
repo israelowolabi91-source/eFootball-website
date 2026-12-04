@@ -44,10 +44,10 @@
 
     
     <!-- Main assets -->
-    <link rel="stylesheet" href="style.css?v=58">
-    <link rel="stylesheet" href="member-experience.css?v=5">
+    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="member-experience.css?v=8">
     <script src="site-config.js"></script>
-    <script src="script.js?v=58" defer></script>
+    <script src="script.js?v=64" defer></script>
 
     <!-- Website structured data -->
     <script type="application/ld+json">
@@ -192,6 +192,10 @@
                 <div><span class="summary-icon">%</span><span><strong id="dash-stat-winrate">—</strong><small>Win rate</small></span></div>
                 <div><span class="summary-icon streak-summary">&#9733;</span><span><strong id="dash-stat-streak">—</strong><small>Current streak</small></span></div>
             </div>
+            <div class="home-form-strip">
+                <strong>Recent ranked form</strong>
+                <div id="home-ranked-form" aria-live="polite"><span>Sign in to see your latest results.</span></div>
+            </div>
 
             <div class="dashboard-grid">
                 <article class="next-match-card dashboard-card" id="home-next-match-card">
@@ -224,6 +228,11 @@
                     <div id="home-event-list"><p>No open events are published.</p></div>
                 </article>
 
+                <article class="dashboard-card home-my-events-card">
+                    <div class="card-topline"><span class="card-label">Your tournaments</span><a href="tournaments.html" class="quiet-link">Explore events</a></div>
+                    <div id="home-my-events" aria-live="polite"><p>Sign in to see your registrations.</p></div>
+                </article>
+
                 <article class="dashboard-card results-card">
                     <div class="card-topline"><span class="card-label">Recent results</span><a href="matches.html" class="quiet-link">View history</a></div>
                     <div id="home-recent-results"><p>No approved results have been recorded yet.</p></div>
@@ -246,7 +255,7 @@
     </main>
 
     <button class="onboarding-help-button" id="onboarding-help" type="button" aria-haspopup="dialog">
-        <span class="onboarding-help-icon"><img src="favicon.png" alt=""></span>
+        <span class="onboarding-help-icon"><img src="kicki.svg" alt="" aria-hidden="true"></span>
         <span>Ask Kicki</span>
     </button>
 
@@ -257,55 +266,10 @@
                 <span class="onboarding-mascot-spark spark-two" aria-hidden="true">✧</span>
                 <button class="onboarding-mascot" id="onboarding-mascot" type="button" aria-label="Kicki, your football guide. Activate for a cheer." aria-describedby="mascot-interaction-status">
                     <span class="mascot-shadow"></span>
-                    <svg class="mascot-svg" viewBox="0 0 220 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <defs>
-                            <linearGradient id="kicki-jersey-gradient" x1="0" x2="1" y1="0" y2="1">
-                                <stop offset="0" stop-color="#ffe17a"/>
-                                <stop offset="0.52" stop-color="#f4b72f"/>
-                                <stop offset="1" stop-color="#d88a17"/>
-                            </linearGradient>
-                            <radialGradient id="kicki-face-gradient" cx="30%" cy="24%" r="80%">
-                                <stop offset="0" stop-color="#fff"/>
-                                <stop offset="1" stop-color="#e7edf5"/>
-                            </radialGradient>
-                        </defs>
-                        <path class="mascot-scarf-tail" d="M145 119c24 8 36 21 43 39l-17 8c-8-15-17-24-31-30z" fill="#173965"/>
-                        <path d="m69 126 83-9 6 17-88 11z" fill="#f4b72f" stroke="#ffe29a" stroke-width="3"/>
-                        <path d="m79 128 16 2-2 22-16-2zm39-2 16-2-2 22-16 2z" fill="#173965"/>
-                        <path class="mascot-arm mascot-arm-left" d="M68 128c-20 8-28 25-30 46" fill="none" stroke="#f2b32e" stroke-linecap="round" stroke-width="16"/>
-                        <path class="mascot-arm mascot-arm-right" d="M152 126c20 4 31 18 34 37" fill="none" stroke="#f2b32e" stroke-linecap="round" stroke-width="16"/>
-                        <circle cx="37" cy="179" r="10" fill="#f8ce64"/>
-                        <circle cx="187" cy="164" r="10" fill="#f8ce64"/>
-                        <path d="m91 193-5 28" stroke="#f4b72f" stroke-linecap="round" stroke-width="15"/>
-                        <path d="m131 193 7 28" stroke="#f4b72f" stroke-linecap="round" stroke-width="15"/>
-                        <path d="M76 214h20m41 0h20" stroke="#f9d36c" stroke-linecap="round" stroke-width="12"/>
-                        <path d="M67 105c0-27 19-47 43-47s43 20 43 47v75c0 10-8 18-18 18H85c-10 0-18-8-18-18z" fill="url(#kicki-jersey-gradient)"/>
-                        <path d="M67 131h86v47c0 11-8 20-19 20H86c-11 0-19-9-19-20z" fill="#f7f8fb"/>
-                        <path d="M76 117c8-17 18-23 34-24" fill="none" stroke="#fff4ce" stroke-linecap="round" stroke-width="5" opacity=".58"/>
-                        <path d="M101 137h18v31h-18z" fill="#173965"/>
-                        <path d="M76 180h68" stroke="#dce6f2" stroke-width="4"/>
-                        <text x="110" y="165" fill="#173965" font-family="Arial, sans-serif" font-size="20" font-weight="900" text-anchor="middle">24</text>
-                        <path d="M77 76c8-15 20-23 34-24" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="5" opacity=".85"/>
-                        <circle cx="110" cy="93" r="48" fill="url(#kicki-face-gradient)" stroke="#d9e1ec" stroke-width="3"/>
-                        <path d="m110 77 13 9-5 15h-16l-5-15zm-13 9-14-3-9 12 8 13 17-7m29-15 15-3 10 12-9 13-17-7m-28 3-8 14 7 13h16l7-13-8-14m-3 29v15m-40-32-12 6m94-6 12 6" fill="#0d2546" stroke="#0d2546" stroke-linejoin="round" stroke-width="3"/>
-                        <g class="mascot-eyes">
-                            <ellipse cx="95" cy="91" rx="7" ry="9" fill="#fff" stroke="#0d2546" stroke-width="2"/>
-                            <ellipse cx="125" cy="91" rx="7" ry="9" fill="#fff" stroke="#0d2546" stroke-width="2"/>
-                            <g class="mascot-pupils">
-                                <ellipse cx="95" cy="92" rx="3.3" ry="5" fill="#0d2546"/>
-                                <ellipse cx="125" cy="92" rx="3.3" ry="5" fill="#0d2546"/>
-                                <circle cx="94" cy="90" r="1.2" fill="#fff"/>
-                                <circle cx="124" cy="90" r="1.2" fill="#fff"/>
-                            </g>
-                        </g>
-                        <path d="M79 225h27c2 6-1 11-8 11H79c-6 0-8-6-3-11zm39 0h27c7 2 9 8 4 11h-22c-6 0-9-5-9-11z" fill="#10294b" stroke="#f4b72f" stroke-width="3"/>
-                        <path class="mascot-smile" d="M99 108q11 10 22 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
-                        <path class="mascot-brow mascot-brow-left" d="M86 73q9-7 18 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
-                        <path class="mascot-brow mascot-brow-right" d="M118 73q9-7 18 0" fill="none" stroke="#0d2546" stroke-linecap="round" stroke-width="3"/>
-                    </svg>
-                    <span class="mascot-crest"><img src="favicon.png" alt=""></span>
-                    <span class="mascot-speech-mark" aria-hidden="true">✦</span>
+                    <img class="mascot-svg" src="kicki.svg" alt="" aria-hidden="true">
+                    <span class="mascot-speech-mark" aria-hidden="true">⚽</span>
                 </button>
+                <p class="mascot-reaction-bubble" id="mascot-reaction-bubble" aria-hidden="true"></p>
                 <p id="mascot-interaction-status" class="sr-only" aria-live="polite"></p>
                 <p class="mascot-stage-caption">KICKI <span>·</span> YOUR LEAGUE GUIDE</p>
             </div>
@@ -315,8 +279,8 @@
                     <button class="onboarding-close" id="onboarding-close" type="button" aria-label="Close the welcome guide">×</button>
                 </div>
                 <p class="onboarding-step-count" id="onboarding-step-count">WELCOME · 01 / 04</p>
-                <h2 id="onboarding-title">Hey, player!<br>Ready to get started?</h2>
-                <p class="onboarding-description" id="onboarding-description">I’m Kicki, your league guide. I’ll show you where to find events, follow matches, and check your progress. It only takes a moment.</p>
+                <h2 id="onboarding-title">Welcome to the league, captain.</h2>
+                <p class="onboarding-description" id="onboarding-description">I’m Kicki. Let’s find your next match, explore tournaments, and keep every result on record.</p>
                 <div class="onboarding-progress" id="onboarding-progress" role="progressbar" aria-label="Welcome guide progress" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1">
                     <span id="onboarding-progress-fill"></span>
                 </div>
@@ -389,6 +353,17 @@
         </div>
 
         <div class="news-grid" id="home-news-list"><p>Loading published league updates…</p></div>
+    </section>
+
+    <section class="home-community-pulse" aria-labelledby="community-pulse-title">
+        <div class="section-head">
+            <p class="eyebrow"><span class="eyebrow-line"></span> From the community</p>
+            <h2 id="community-pulse-title">The latest from your fellow players.</h2>
+            <a class="home-section-link" href="community.html">Join the conversation <span aria-hidden="true">&#8594;</span></a>
+        </div>
+        <div class="home-community-grid" id="home-community-pulse" aria-live="polite" aria-busy="true">
+            <p class="home-community-state">Loading the latest community posts…</p>
+        </div>
     </section>
 
     <section class="callout-panel" aria-label="League call to action">

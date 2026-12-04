@@ -1,21 +1,17 @@
-const CACHE_NAME = 'tim-league-shell-v59';
+const CACHE_NAME = 'tim-league-shell-v62';
 const APP_SHELL = [
-  './index.html',
-  './tournaments.html',
-  './rankings.html',
-  './play.html',
-  './cup.html',
-  './community.html',
+  './offline.html',
   './login.html',
   './signup.html',
   './privacy.html',
   './terms.html',
-  './style.css?v=58',
-  './community.css?v=1',
-  './member-experience.css?v=7',
+  './style.css?v=64',
+  './community.css?v=4',
+  './member-experience.css?v=8',
   './site-config.js',
-  './script.js?v=58',
-  './community.js?v=2',
+  './script.js?v=64',
+  './community.js?v=5',
+  './kicki.svg',
   './favicon.png',
   './manifest.webmanifest'
 ];
@@ -49,10 +45,19 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(async () => {
-        const cachedPage = await caches.match(event.request, { ignoreSearch: true });
-        return cachedPage || await caches.match('./index.html') || await caches.match('./login.html') || Response.error();
-      })
+      fetch(event.request)
+        .then((response) => {
+          const responseUrl = new URL(response.url);
+          if (response.ok && !response.redirected && responseUrl.origin === url.origin && responseUrl.pathname === url.pathname) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cachedPage = await caches.match(event.request, { ignoreSearch: true });
+          return cachedPage || await caches.match('./offline.html') || Response.error();
+        })
     );
     return;
   }

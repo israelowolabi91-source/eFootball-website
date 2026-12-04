@@ -8,10 +8,10 @@
     <meta name="description" content="Your personal eFootball League dashboard — stats, match history, XP rating, rank, and account settings.">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link rel="stylesheet" href="style.css?v=58">
-    <link rel="stylesheet" href="member-experience.css?v=7">
+    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="member-experience.css?v=8">
     <script src="site-config.js"></script>
-    <script src="script.js?v=58" defer></script>
+    <script src="script.js?v=64" defer></script>
     <style>
         /* ─── Profile page layout ─── */
         .profile-shell {
@@ -580,7 +580,7 @@
 
         const photoToDataUrl = async (file) => {
             if (!isImageFile(file)) throw new Error('Choose an image file for your player photo.');
-            if (file.size > 25 * 1024 * 1024) throw new Error('Choose a photo smaller than 25 MB.');
+            if (file.size > 100 * 1024 * 1024) throw new Error('Choose a photo smaller than 100 MB.');
 
             const decoded = await loadFileAsImageSource(file);
             try {
@@ -712,12 +712,17 @@
                 const profileProgress = profileSteps.filter(Boolean).length;
                 const tier = tierInfo(rating);
                 const eloPercent = Math.min(100, Math.max(5, Math.round(((rating - 500) / 2000) * 100)));
-                const profileAwardIcons = { badge: '✦', cup: '🏆', medal: '🏅' };
+                const profileAwardIcons = { badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈', 'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐' };
+                const profileAwardThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
+                const profileAwardEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
                 const profileAwards = Array.isArray(me.awards) ? me.awards.filter((award) => award?.title).slice(0, 20) : [];
+                const featuredAward = profileAwards[0];
+                const featuredAwardTheme = profileAwardThemes.includes(featuredAward?.theme) ? featuredAward.theme : 'gold';
+                const featuredAwardEffect = profileAwardEffects.includes(featuredAward?.effect) ? featuredAward.effect : 'shine';
                 const awardsMarkup = profileAwards.length ? `<div class="profile-prize-gallery" aria-label="Player prizes">${profileAwards.map((award) => {
-                    const type = ['badge', 'cup', 'medal'].includes(award.type) ? award.type : 'medal';
-                    const theme = ['gold', 'ice', 'violet', 'crimson', 'emerald'].includes(award.theme) ? award.theme : 'gold';
-                    const effect = ['shine', 'pulse', 'sparkle'].includes(award.effect) ? award.effect : 'shine';
+                    const type = Object.prototype.hasOwnProperty.call(profileAwardIcons, award.type) ? award.type : 'medal';
+                    const theme = profileAwardThemes.includes(award.theme) ? award.theme : 'gold';
+                    const effect = profileAwardEffects.includes(award.effect) ? award.effect : 'shine';
                     return `<span class="player-prize-pill prize-${type} prize-theme-${theme} prize-effect-${effect}" title="${escapeHtml(award.title)}"><span aria-hidden="true">${profileAwardIcons[type]}</span>${escapeHtml(award.title)}</span>`;
                 }).join('')}</div>` : '';
                 const challengeReturnPath = `matches.html?challengePlayer=${encodeURIComponent(me.id)}#challenges`;
@@ -817,7 +822,7 @@
                     </div>
                     <aside class="profile-sidebar">
                         <div class="profile-card-main">
-                            <div class="profile-avatar-lg${avatarUrl ? ' has-photo' : ''}${profileAwards.length ? ` profile-honored prize-effect-${['shine', 'pulse', 'sparkle'].includes(profileAwards[0].effect) ? profileAwards[0].effect : 'shine'}` : ''}" id="profile-avatar-lg">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(gamerTag)} profile photo">` : gamerTag.charAt(0).toUpperCase()}</div>
+                            <div class="profile-avatar-lg${avatarUrl ? ' has-photo' : ''}${featuredAward ? ` profile-honored prize-theme-${featuredAwardTheme} prize-effect-${featuredAwardEffect}` : ''}" id="profile-avatar-lg">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(gamerTag)} profile photo">` : gamerTag.charAt(0).toUpperCase()}</div>
                             <h2 class="profile-display-name" id="profile-display-name">${escapeHtml(name)}</h2>
                             <p class="profile-gamertag-lg">@${escapeHtml(gamerTag)}</p>
                             <span class="profile-tier-chip ${tier.cls}">${tier.icon} ${tier.name}</span>
@@ -964,7 +969,7 @@
                                         <div class="profile-photo-preview" id="profile-photo-preview">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="Current profile photo">` : `<span>${escapeHtml(gamerTag.slice(0, 1).toUpperCase())}</span>`}</div>
                                         <div class="profile-photo-controls">
                                             <input type="file" id="edit-avatar-photo" accept="image/*">
-                                            <small>Choose any picture from your phone or device (up to 25 MB). It will be centered, cropped, and optimized for your profile.</small>
+                                            <small>Choose any picture from your phone or device (up to 100 MB). It will be centered, cropped, and optimized for your profile.</small>
                                             <button type="button" class="profile-photo-remove" id="remove-avatar-photo" ${avatarUrl ? '' : 'hidden'}>Remove photo</button>
                                         </div>
                                     </div>

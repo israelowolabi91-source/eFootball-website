@@ -6,8 +6,8 @@
     <title>Admin Operations Console | Tim eFootball League</title>
     <meta name="description" content="Master administrative management console for Tim eFootball League. Live control over player accounts, matches, XP ratings, tournaments, and broadcast announcements.">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=58">
-    <link rel="stylesheet" href="admin.css?v=11">
+    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="admin.css?v=12">
 </head>
 <body class="admin-page">
     <!-- Top Announcement Bar (Preview / Live) -->
@@ -708,14 +708,15 @@
                     </div>
                 </div>
                 <section class="admin-award-editor" aria-labelledby="admin-award-title">
-                    <div class="admin-award-editor-heading"><div><span>PLAYER HONORS</span><h4 id="admin-award-title">Badges, cups &amp; medals</h4><p>Award a visible prize. Its style and animation will appear beside the player across the site.</p></div><strong id="edit-user-award-count">0 / 20</strong></div>
+                    <div class="admin-award-editor-heading"><div><span>PLAYER HONORS</span><h4 id="admin-award-title">League honors &amp; matchday awards</h4><p>Choose an achievement, finish, and motion. The live preview shows how it will appear across player profiles and rankings.</p></div><strong id="edit-user-award-count">0 / 20</strong></div>
                     <div class="admin-award-existing" id="edit-user-awards-list"><p>No prizes awarded yet.</p></div>
                     <div class="admin-award-add-grid">
                         <label for="award-title-input">Prize name<input id="award-title-input" type="text" maxlength="32" placeholder="e.g. Season 4 Champion"></label>
-                        <label for="award-type-input">Prize type<select id="award-type-input"><option value="medal">Medal</option><option value="cup">Cup</option><option value="badge">Badge</option></select></label>
-                        <label for="award-theme-input">Finish<select id="award-theme-input"><option value="gold">Gold</option><option value="ice">Ice</option><option value="violet">Violet</option><option value="crimson">Crimson</option><option value="emerald">Emerald</option></select></label>
-                        <label for="award-effect-input">Animation<select id="award-effect-input"><option value="shine">Radiant shine</option><option value="pulse">Power pulse</option><option value="sparkle">Spark glow</option></select></label>
+                        <label for="award-type-input">Achievement<select id="award-type-input"><option value="medal">Medal</option><option value="cup">Cup</option><option value="badge">Badge</option><option value="champion">Champion crown</option><option value="runner-up">Runner-up</option><option value="golden-boot">Golden boot</option><option value="playmaker">Playmaker</option><option value="clean-sheet">Clean sheet</option><option value="mvp">Player of the match</option></select></label>
+                        <label for="award-theme-input">Finish<select id="award-theme-input"><option value="gold">Gold</option><option value="ice">Ice</option><option value="violet">Violet</option><option value="crimson">Crimson</option><option value="emerald">Emerald</option><option value="royal">Royal blue</option><option value="neon">Neon lime</option><option value="carbon">Carbon</option></select></label>
+                        <label for="award-effect-input">Animation<select id="award-effect-input"><option value="shine">Radiant shine</option><option value="pulse">Power pulse</option><option value="sparkle">Spark glow</option><option value="reveal">Trophy reveal</option></select></label>
                     </div>
+                    <div class="admin-award-preview-wrap"><span>LIVE PREVIEW</span><div class="admin-award-preview" id="admin-award-preview" aria-live="polite"></div></div>
                     <button type="button" class="admin-award-add-button" id="edit-user-add-award">＋ Add prize to player</button>
                     <p class="admin-award-feedback" id="edit-user-award-feedback" role="status"></p>
                 </section>
@@ -1192,6 +1193,6 @@
     <!-- Toast Notification Overlay -->
     <div class="admin-toast-container" id="admin-toast-container" aria-live="polite"></div>
 
-    <script src="admin.js?v=54" defer></script>
+    <script src="admin.js?v=55" defer></script>
 </body>
 </html>

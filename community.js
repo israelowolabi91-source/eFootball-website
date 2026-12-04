@@ -56,6 +56,17 @@ const postMessageInput = document.querySelector('#community-post-message');
 const postImageInput = document.querySelector('#community-post-image');
 const postImagePreview = document.querySelector('#community-image-preview');
 const postCount = document.querySelector('#community-post-count');
+const postTagsInput = document.querySelector('#community-post-tags');
+const postSearchInput = document.querySelector('#community-search');
+const postCategoryFilter = document.querySelector('#community-category-filter');
+const postTagFilter = document.querySelector('#community-tag-filter');
+const postSortSelect = document.querySelector('#community-sort');
+const postLoadMore = document.querySelector('#community-load-more');
+const postFeedStatus = document.querySelector('#community-feed-status');
+const communityToastElement = document.querySelector('#community-toast');
+const communityReportQueue = document.querySelector('#community-report-queue');
+const communityReportList = document.querySelector('#community-report-list');
+const communityReportRefresh = document.querySelector('#community-report-refresh');
 const chatForm = document.querySelector('#community-chat-form');
 const chatSignIn = document.querySelector('#community-chat-signin');
 const chatMessages = document.querySelector('#community-chat-messages');
@@ -64,17 +75,165 @@ const chatStatus = document.querySelector('#community-chat-status');
 let currentCommunityUser = null;
 let renderedChatIds = '';
 let postImagePreviewUrl = null;
+let communityPostPage = 1;
+let communityPostHasMore = false;
+let communityPostLoading = false;
+let communityPostReloadPending = false;
+let postSearchTimer = null;
+let toastTimer = null;
+let loadedCommunityPosts = [];
 
 const loadCommunity = async () => {
+	if (communityPostLoading) {
+		communityPostReloadPending = true;
+		return;
+	}
+	communityPostLoading = true;
+	postList.setAttribute('aria-busy', 'true');
 	try {
-		const result = await communityRequest('/api/site/community');
+		const params = new URLSearchParams({
+			page: '1',
+			category: postCategoryFilter.value,
+			tag: postTagFilter.value,
+			sort: postSortSelect.value,
+			search: postSearchInput.value.trim()
+		});
+		const result = await communityRequest(`/api/site/community?${params}`);
 		renderCommunityClips(result.clips);
+		loadedCommunityPosts = result.posts;
+		communityPostPage = result.page;
+		communityPostHasMore = result.hasMore;
 		renderCommunityPosts(result.posts);
+		renderCommunityTagOptions(result.tags);
+		postLoadMore.hidden = !communityPostHasMore;
+		postFeedStatus.textContent = result.total ? `Showing ${result.posts.length} of ${result.total} posts.` : '';
 	} catch (error) {
 		clipGallery.replaceChildren(communityNode('p', 'community-empty-state', `Match clips could not load: ${error.message}`));
-		postList.replaceChildren(communityNode('p', 'community-empty-state', `Community posts could not load: ${error.message}`));
+		if (!loadedCommunityPosts.length) postList.replaceChildren(communityNode('p', 'community-empty-state', `Community posts could not load: ${error.message}`));
+		communityToast(`Community posts could not load: ${error.message}`, true);
+	} finally {
+		communityPostLoading = false;
+		postList.setAttribute('aria-busy', 'false');
+		if (communityPostReloadPending) {
+			communityPostReloadPending = false;
+			void loadCommunity();
+		}
 	}
 };
+
+const loadMoreCommunityPosts = async () => {
+	if (communityPostLoading || !communityPostHasMore) return;
+	communityPostLoading = true;
+	postLoadMore.disabled = true;
+	postLoadMore.textContent = 'Loading posts…';
+	try {
+		const params = new URLSearchParams({
+			page: String(communityPostPage + 1),
+			category: postCategoryFilter.value,
+			tag: postTagFilter.value,
+			sort: postSortSelect.value,
+			search: postSearchInput.value.trim()
+		});
+		const result = await communityRequest(`/api/site/community?${params}`);
+		communityPostPage = result.page;
+		communityPostHasMore = result.hasMore;
+		loadedCommunityPosts.push(...result.posts);
+		renderCommunityPosts(result.posts, true);
+		postLoadMore.hidden = !communityPostHasMore;
+		postFeedStatus.textContent = `Showing ${loadedCommunityPosts.length} of ${result.total} posts.`;
+	} catch (error) {
+		communityToast(`More posts could not load: ${error.message}`, true);
+	} finally {
+		communityPostLoading = false;
+		postLoadMore.disabled = false;
+		postLoadMore.textContent = 'Load more posts';
+		if (communityPostReloadPending) {
+			communityPostReloadPending = false;
+			void loadCommunity();
+		}
+	}
+};
+
+const renderCommunityTagOptions = (tags) => {
+	const selectedTag = postTagFilter.value;
+	postTagFilter.replaceChildren(new Option('All tags', ''));
+	tags.forEach((tag) => postTagFilter.add(new Option(`#${tag}`, tag)));
+	if (tags.includes(selectedTag)) postTagFilter.value = selectedTag;
+};
+
+const communityToast = (message, isError = false) => {
+	communityToastElement.textContent = message;
+	communityToastElement.dataset.error = String(isError);
+	communityToastElement.classList.add('is-visible');
+	window.clearTimeout(toastTimer);
+	toastTimer = window.setTimeout(() => communityToastElement.classList.remove('is-visible'), 3800);
+};
+
+const loadCommunityReports = async () => {
+	communityReportList.setAttribute('aria-busy', 'true');
+	communityReportList.replaceChildren(communityNode('p', 'community-inline-status', 'Loading reports…'));
+	try {
+		const result = await communityRequest('/api/admin/community/reports');
+		communityReportList.replaceChildren();
+		if (!result.reports.length) {
+			communityReportList.append(communityNode('p', 'community-inline-status', 'No open reports.'));
+			return;
+		}
+		result.reports.forEach((report) => {
+			const item = communityNode('article', 'community-report-item');
+			item.append(communityNode('strong', '', `${report.reason.replace('-', ' ')} · ${report.reporter}`));
+			item.append(communityNode('p', '', `${report.author}: ${report.message}`));
+			const actions = communityNode('div', 'community-report-item-actions');
+			const link = communityNode('a', 'community-text-action', 'View post');
+			link.href = `#community-post-${report.postId}`;
+			link.addEventListener('click', async (event) => {
+				event.preventDefault();
+				postCategoryFilter.value = 'all';
+				postTagFilter.value = '';
+				postSearchInput.value = report.message.slice(0, 120);
+				await loadCommunity();
+				const post = document.getElementById(`community-post-${report.postId}`);
+				if (!post) return;
+				window.history.replaceState(null, '', link.href);
+				post.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				post.setAttribute('tabindex', '-1');
+				post.focus({ preventScroll: true });
+			});
+			const reviewed = communityNode('button', 'community-report-review-button', 'Mark reviewed');
+			reviewed.type = 'button';
+			reviewed.addEventListener('click', async () => {
+				reviewed.disabled = true;
+				try {
+					const response = await communityRequest(`/api/admin/community/reports/${encodeURIComponent(report.id)}`, {
+						method: 'PATCH',
+						body: JSON.stringify({ status: 'reviewed' })
+					});
+					communityToast(response.message);
+					await loadCommunityReports();
+				} catch (error) {
+					communityToast(error.message, true);
+					reviewed.disabled = false;
+				}
+			});
+			actions.append(link, reviewed);
+			item.append(actions);
+			communityReportList.append(item);
+		});
+	} catch (error) {
+		communityReportList.replaceChildren(communityNode('p', 'community-inline-status', `Reports could not load: ${error.message}`));
+	} finally {
+		communityReportList.setAttribute('aria-busy', 'false');
+	}
+};
+
+communityReportRefresh.addEventListener('click', async () => {
+	communityReportRefresh.disabled = true;
+	try {
+		await loadCommunityReports();
+	} finally {
+		communityReportRefresh.disabled = false;
+	}
+});
 
 const renderCommunityClips = (clips) => {
 	clipGallery.replaceChildren();
@@ -121,14 +280,131 @@ const renderCommunityClips = (clips) => {
 	});
 };
 
-const renderCommunityPosts = (posts) => {
-	postList.replaceChildren();
-	if (!posts.length) {
-		postList.append(communityNode('p', 'community-empty-state', 'The feed is quiet for now. Share an eFootball update, start a discussion, or find your next opponent.'));
+const makeCommunityCommentForm = (postId, section, parentId = null, initialMessage = '') => {
+	const form = communityNode('form', 'community-comment-form');
+	if (initialMessage) form.classList.add('community-comment-edit-form');
+	const label = communityNode('label', '', parentId ? 'Write a reply' : 'Add a comment');
+	const input = communityNode('textarea');
+	input.name = 'message';
+	input.rows = 2;
+	input.maxLength = 500;
+	input.required = true;
+	input.value = initialMessage;
+	input.placeholder = parentId ? 'Reply to this comment…' : 'Join the conversation…';
+	label.append(input);
+	const footer = communityNode('div', 'community-comment-form-actions');
+	const counter = communityNode('span', 'community-character-count', `${input.value.length} / 500`);
+	input.addEventListener('input', () => { counter.textContent = `${input.value.length} / 500`; });
+	const submit = communityNode('button', 'community-button community-button-primary', initialMessage ? 'Save edit' : parentId ? 'Reply' : 'Comment');
+	submit.type = 'submit';
+	footer.append(counter, submit);
+	form.append(label, footer);
+	form.addEventListener('submit', async (event) => {
+		event.preventDefault();
+		const message = input.value.trim();
+		if (!message) return communityToast('Write a comment before posting.', true);
+		submit.disabled = true;
+		try {
+			if (initialMessage) {
+				await communityRequest(`/api/community/comments/${encodeURIComponent(form.dataset.commentId)}`, {
+					method: 'PATCH',
+					body: JSON.stringify({ message })
+				});
+				communityToast('Comment updated.');
+			} else {
+				await communityRequest(`/api/community/posts/${encodeURIComponent(postId)}/comments`, {
+					method: 'POST',
+					body: JSON.stringify({ message, parentId })
+				});
+				communityToast('Comment posted.');
+			}
+			await refreshPostComments(postId, section);
+		} catch (error) {
+			communityToast(error.message, true);
+		} finally {
+			submit.disabled = false;
+		}
+	});
+	return form;
+};
+
+const renderCommunityComment = (postId, section, comment) => {
+	const item = communityNode('article', 'community-comment');
+	const heading = communityNode('div', 'community-comment-heading');
+	heading.append(communityNode('strong', '', comment.author.gamerTag));
+	const time = communityNode('time', '', communityDate(comment.updatedAt || comment.createdAt));
+	time.dateTime = comment.updatedAt || comment.createdAt;
+	heading.append(time);
+	item.append(heading, communityNode('p', 'community-comment-message', comment.message));
+	const actions = communityNode('div', 'community-comment-actions');
+	if (currentCommunityUser && comment.parentId === null) {
+		const reply = makeCommunityDeleteButton('Reply', () => {
+			if (item.querySelector('.community-comment-form')) return;
+			item.append(makeCommunityCommentForm(postId, section, comment.id));
+		});
+		reply.classList.add('community-text-action');
+		actions.append(reply);
+	}
+	if (comment.canEdit) {
+		const edit = makeCommunityDeleteButton('Edit', () => {
+			if (item.querySelector('.community-comment-form')) return;
+			const form = makeCommunityCommentForm(postId, section, comment.parentId, comment.message);
+			form.dataset.commentId = comment.id;
+			item.append(form);
+		});
+		edit.classList.add('community-text-action');
+		actions.append(edit);
+	}
+	if (comment.canDelete) {
+		actions.append(makeCommunityDeleteButton('Delete', async () => {
+			if (!window.confirm('Delete this comment and any replies?')) return;
+			try {
+				await communityRequest(`/api/community/comments/${encodeURIComponent(comment.id)}`, { method: 'DELETE' });
+				await refreshPostComments(postId, section);
+				communityToast('Comment deleted.');
+			} catch (error) {
+				communityToast(error.message, true);
+			}
+		}));
+	}
+	if (actions.childElementCount) item.append(actions);
+	comment.replies.forEach((reply) => item.append(renderCommunityComment(postId, section, reply)));
+	return item;
+};
+
+const refreshPostComments = async (postId, section) => {
+	const result = await communityRequest(`/api/site/community/posts/${encodeURIComponent(postId)}/comments`);
+	const comments = section.querySelector('.community-comments-list');
+	comments.replaceChildren();
+	result.comments.forEach((comment) => comments.append(renderCommunityComment(postId, section, comment)));
+	const count = result.comments.reduce((total, comment) => total + 1 + comment.replies.length, 0);
+	const post = loadedCommunityPosts.find((entry) => entry.id === postId);
+	if (post) post.commentCount = count;
+	const toggle = [...postList.querySelectorAll('[data-comments-toggle]')].find((button) => button.dataset.commentsToggle === postId);
+	if (toggle) toggle.textContent = `Comments · ${count}`;
+	section.querySelector('.community-comment-composer')?.remove();
+	if (currentCommunityUser) {
+		const composer = makeCommunityCommentForm(postId, section);
+		composer.classList.add('community-comment-composer');
+		section.append(composer);
+	} else {
+		section.append(communityNode('p', 'community-inline-status', 'Sign in to join the conversation.'));
+	}
+};
+
+const renderCommunityPosts = (posts, append = false) => {
+	if (!append) postList.replaceChildren();
+	if (!posts.length && !append) {
+		const message = postSearchInput.value.trim() || postCategoryFilter.value !== 'all' || postTagFilter.value
+			? 'No posts match those filters. Try another search or category.'
+			: 'The feed is quiet for now. Share an eFootball update, start a discussion, or find your next opponent.';
+		postList.append(communityNode('p', 'community-empty-state', message));
 		return;
 	}
 	posts.forEach((post) => {
 		const card = communityNode('article', 'community-post-card');
+		card.id = `community-post-${post.id}`;
+		card.dataset.pinned = String(post.isPinned);
 		const header = communityNode('header', 'community-post-header');
 		const avatar = communityNode('span', 'community-post-avatar');
 		if (post.author.avatarUrl) {
@@ -142,12 +418,19 @@ const renderCommunityPosts = (posts) => {
 		}
 		const author = communityNode('div', 'community-post-author');
 		author.append(communityNode('strong', '', post.author.gamerTag || 'Player'));
-		author.append(communityNode('span', '', communityDate(post.createdAt)));
+		const time = communityNode('time', '', communityDate(post.createdAt));
+		time.dateTime = post.createdAt;
+		author.append(communityNode('span', '', post.isPinned ? `Pinned · ${time.textContent}` : time.textContent));
 		const type = communityNode('span', 'community-post-kind', communityTypeLabels[post.type] || 'Community post');
 		type.dataset.type = post.type;
 		header.append(avatar, author, type);
 		card.append(header);
 		card.append(communityNode('p', 'community-post-message', post.message));
+		if (post.tags.length) {
+			const tagList = communityNode('div', 'community-post-tags');
+			post.tags.forEach((tag) => tagList.append(communityNode('span', 'community-post-tag', `#${tag}`)));
+			card.append(tagList);
+		}
 		if (post.imageUrl) {
 			const image = communityNode('img', 'community-post-image');
 			image.src = post.imageUrl;
@@ -155,18 +438,168 @@ const renderCommunityPosts = (posts) => {
 			image.loading = 'lazy';
 			card.append(image);
 		}
-		const footer = communityNode('div', 'community-post-footer');
-		if (post.type === 'looking-friendly' || post.type === 'looking-ranked') {
-			const challengeLink = communityNode('a', 'community-match-link', 'Open Match Centre →');
-			challengeLink.href = post.author.id
-				? `matches.html?challengePlayer=${encodeURIComponent(post.author.id)}`
-				: 'matches.html#player-directory';
-			footer.append(challengeLink);
+		const actions = communityNode('div', 'community-post-actions');
+		const like = communityNode('button', `community-post-action community-like-button${post.likedByMe ? ' is-liked' : ''}`, `♥ ${post.likeCount}`);
+		like.type = 'button';
+		like.dataset.likeCount = String(post.likeCount);
+		like.setAttribute('aria-live', 'polite');
+		like.setAttribute('aria-pressed', String(post.likedByMe));
+		like.setAttribute('aria-label', `${post.likedByMe ? 'Unlike' : 'Like'} post, ${post.likeCount} likes`);
+		like.addEventListener('click', () => toggleCommunityReaction(post, like));
+		const commentsToggle = communityNode('button', 'community-post-action', `Comments · ${post.commentCount}`);
+		commentsToggle.type = 'button';
+		commentsToggle.dataset.commentsToggle = post.id;
+		commentsToggle.setAttribute('aria-expanded', 'false');
+		commentsToggle.setAttribute('aria-live', 'polite');
+		const commentsSection = communityNode('section', 'community-comments-section');
+		commentsSection.id = `community-comments-${post.id}`;
+		commentsSection.hidden = true;
+		commentsSection.setAttribute('aria-label', `Comments on ${post.author.gamerTag}'s post`);
+		commentsToggle.setAttribute('aria-controls', commentsSection.id);
+		commentsSection.innerHTML = '<div class="community-comments-list"></div>';
+		commentsToggle.addEventListener('click', async () => {
+			const opening = commentsSection.hidden;
+			commentsSection.hidden = !opening;
+			commentsToggle.setAttribute('aria-expanded', String(opening));
+			if (!opening) return;
+			if (commentsSection.dataset.loaded === 'true') return;
+			commentsSection.querySelector('.community-comments-list').replaceChildren(communityNode('p', 'community-inline-status', 'Loading comments…'));
+			try {
+				await refreshPostComments(post.id, commentsSection);
+				commentsSection.dataset.loaded = 'true';
+			} catch (error) {
+				commentsSection.querySelector('.community-comments-list').replaceChildren(communityNode('p', 'community-inline-status', `Comments could not load: ${error.message}`));
+			}
+		});
+		actions.append(like, commentsToggle);
+		const share = makeCommunityDeleteButton('Copy link', () => shareCommunityPost(post.id));
+		share.classList.add('community-post-action');
+		actions.append(share);
+		const whatsapp = communityNode('a', 'community-post-action', 'WhatsApp');
+		whatsapp.href = `https://wa.me/?text=${encodeURIComponent(`${post.message.slice(0, 180)} ${location.origin}${location.pathname}#community-post-${post.id}`)}`;
+		whatsapp.target = '_blank';
+		whatsapp.rel = 'noopener noreferrer';
+		whatsapp.setAttribute('aria-label', 'Share this post on WhatsApp');
+		actions.append(whatsapp);
+		if (post.canModerate) {
+			const pin = makeCommunityDeleteButton(post.isPinned ? 'Unpin' : 'Pin', () => toggleCommunityPin(post));
+			pin.classList.add('community-post-action');
+			actions.append(pin);
 		}
-		if (post.canDelete) footer.append(makeCommunityDeleteButton(post.isMine ? 'Remove post' : 'Moderate post', () => deleteCommunityPost(post.id)));
-		if (footer.childElementCount) card.append(footer);
+		if (post.canReport) {
+			const report = makeCommunityDeleteButton('Report', () => {
+				const reportForm = card.querySelector('.community-report-form');
+				reportForm.hidden = !reportForm.hidden;
+				if (!reportForm.hidden) reportForm.querySelector('select').focus();
+			});
+			report.classList.add('community-post-action');
+			actions.append(report);
+		}
+		if (post.canDelete) {
+			actions.append(makeCommunityDeleteButton(post.isMine ? 'Delete post' : 'Moderate post', () => deleteCommunityPost(post.id)));
+		}
+		card.append(actions);
+		if (post.canReport) card.append(makeCommunityReportForm(post.id));
+		card.append(commentsSection);
 		postList.append(card);
 	});
+};
+
+const toggleCommunityReaction = async (post, button) => {
+	const wasLiked = post.likedByMe;
+	const oldCount = post.likeCount;
+	post.likedByMe = !wasLiked;
+	post.likeCount = Math.max(0, oldCount + (wasLiked ? -1 : 1));
+	button.classList.toggle('is-liked', post.likedByMe);
+	button.textContent = `♥ ${post.likeCount}`;
+	button.setAttribute('aria-pressed', String(post.likedByMe));
+	button.setAttribute('aria-label', `${post.likedByMe ? 'Unlike' : 'Like'} post, ${post.likeCount} likes`);
+	button.disabled = true;
+	try {
+		const result = await communityRequest(`/api/community/posts/${encodeURIComponent(post.id)}/reactions`, { method: 'POST' });
+		post.likedByMe = result.liked;
+		post.likeCount = result.count;
+		button.textContent = `♥ ${result.count}`;
+		button.classList.toggle('is-liked', result.liked);
+		button.setAttribute('aria-pressed', String(result.liked));
+		button.setAttribute('aria-label', `${result.liked ? 'Unlike' : 'Like'} post, ${result.count} likes`);
+		communityToast(result.liked ? 'Post liked.' : 'Like removed.');
+	} catch (error) {
+		post.likedByMe = wasLiked;
+		post.likeCount = oldCount;
+		button.textContent = `♥ ${oldCount}`;
+		button.classList.toggle('is-liked', wasLiked);
+		button.setAttribute('aria-pressed', String(wasLiked));
+		communityToast(error.message, true);
+	} finally {
+		button.disabled = false;
+	}
+};
+
+const shareCommunityPost = async (postId) => {
+	const url = `${location.origin}${location.pathname}#community-post-${postId}`;
+	try {
+		if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+		else {
+			const input = communityNode('textarea');
+			input.value = url;
+			input.style.position = 'fixed';
+			input.style.opacity = '0';
+			document.body.append(input);
+			input.select();
+			const copied = document.execCommand('copy');
+			input.remove();
+			if (!copied) throw new Error('Your browser could not copy the post link.');
+		}
+		communityToast('Post link copied.');
+	} catch (error) {
+		communityToast(error.message || 'Could not copy the post link.', true);
+	}
+};
+
+const toggleCommunityPin = async (post) => {
+	try {
+		const result = await communityRequest(`/api/community/posts/${encodeURIComponent(post.id)}/pin`, {
+			method: 'PATCH',
+			body: JSON.stringify({ pinned: !post.isPinned })
+		});
+		communityToast(result.message);
+		await loadCommunity();
+	} catch (error) {
+		communityToast(error.message, true);
+	}
+};
+
+const makeCommunityReportForm = (postId) => {
+	const form = communityNode('form', 'community-report-form');
+	form.hidden = true;
+	const label = communityNode('label', '', 'Why are you reporting this post?');
+	const select = communityNode('select');
+	select.name = 'reason';
+	select.required = true;
+	[['', 'Choose a reason'], ['spam', 'Spam or scam'], ['harassment', 'Harassment'], ['off-topic', 'Off-topic content'], ['other', 'Other concern']].forEach(([value, text]) => select.add(new Option(text, value)));
+	label.append(select);
+	const submit = communityNode('button', 'community-delete-button', 'Send report');
+	submit.type = 'submit';
+	form.append(label, submit);
+	form.addEventListener('submit', async (event) => {
+		event.preventDefault();
+		if (!select.value) return communityToast('Choose a reason for your report.', true);
+		submit.disabled = true;
+		try {
+			const result = await communityRequest(`/api/community/posts/${encodeURIComponent(postId)}/report`, {
+				method: 'POST',
+				body: JSON.stringify({ reason: select.value })
+			});
+			communityToast(result.message);
+			await loadCommunity();
+		} catch (error) {
+			communityToast(error.message, true);
+		} finally {
+			submit.disabled = false;
+		}
+	});
+	return form;
 };
 
 const makeCommunityDeleteButton = (label, action) => {
@@ -195,8 +628,10 @@ const deleteCommunityPost = async (id) => {
 		await communityRequest(`/api/community/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 		await loadCommunity();
 		communityStatus(postStatus, 'Community post removed.');
+		communityToast('Community post removed.');
 	} catch (error) {
 		communityStatus(postStatus, error.message, true);
+		communityToast(error.message, true);
 	}
 };
 
@@ -278,9 +713,13 @@ const setCommunitySession = async () => {
 	const signedIn = Boolean(currentCommunityUser);
 	postComposerWrap.hidden = !signedIn;
 	postSignIn.hidden = signedIn;
+	communityReportQueue.hidden = !currentCommunityUser?.isAdmin;
 	chatForm.hidden = !signedIn;
 	chatSignIn.hidden = signedIn;
-	await loadApprovedMatches();
+	await Promise.all([
+		loadApprovedMatches(),
+		currentCommunityUser?.isAdmin ? loadCommunityReports() : Promise.resolve()
+	]);
 };
 
 clipForm.addEventListener('submit', async (event) => {
@@ -323,6 +762,22 @@ postMessageInput.addEventListener('input', () => {
 	postCount.textContent = `${postMessageInput.value.length.toLocaleString()} / 1,200`;
 });
 
+const refreshCommunityPostFilters = () => {
+	communityPostPage = 1;
+	communityPostHasMore = false;
+	postLoadMore.hidden = true;
+	void loadCommunity();
+};
+
+postSearchInput.addEventListener('input', () => {
+	window.clearTimeout(postSearchTimer);
+	postSearchTimer = window.setTimeout(refreshCommunityPostFilters, 250);
+});
+postCategoryFilter.addEventListener('change', refreshCommunityPostFilters);
+postTagFilter.addEventListener('change', refreshCommunityPostFilters);
+postSortSelect.addEventListener('change', refreshCommunityPostFilters);
+postLoadMore.addEventListener('click', loadMoreCommunityPosts);
+
 postImageInput.addEventListener('change', () => {
 	if (postImagePreviewUrl) URL.revokeObjectURL(postImagePreviewUrl);
 	postImagePreviewUrl = null;
@@ -333,6 +788,7 @@ postImageInput.addEventListener('change', () => {
 	if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
 		postImageInput.value = '';
 		communityStatus(postStatus, 'Choose a JPG, PNG, or WebP image no larger than 5 MB.', true);
+		communityToast('Choose a JPG, PNG, or WebP image no larger than 5 MB.', true);
 		return;
 	}
 	const image = communityNode('img');
@@ -347,6 +803,19 @@ postForm.addEventListener('submit', async (event) => {
 	event.preventDefault();
 	const submit = postForm.querySelector('button[type="submit"]');
 	const imageFile = postImageInput.files?.[0];
+	const message = postMessageInput.value.trim();
+	const tags = postTagsInput.value.trim();
+	if (!message) {
+		communityStatus(postStatus, 'Write a message before publishing your post.', true);
+		postMessageInput.focus();
+		return;
+	}
+	const tagList = tags ? tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [];
+	if (tagList.length > 5 || tagList.some((tag) => tag.length > 24)) {
+		communityStatus(postStatus, 'Add up to five tags, each no longer than 24 characters.', true);
+		postTagsInput.focus();
+		return;
+	}
 	submit.disabled = true;
 	communityStatus(postStatus, 'Publishing your post…');
 	try {
@@ -363,7 +832,8 @@ postForm.addEventListener('submit', async (event) => {
 			method: 'POST',
 			body: JSON.stringify({
 				type: postForm.elements.type.value,
-				message: postMessageInput.value,
+				message,
+				tags,
 				imageDataUrl
 			})
 		});
@@ -375,8 +845,10 @@ postForm.addEventListener('submit', async (event) => {
 		postImagePreview.hidden = true;
 		await loadCommunity();
 		communityStatus(postStatus, 'Your post is now visible in the Community.');
+		communityToast('Your post is now visible in the Community.');
 	} catch (error) {
 		communityStatus(postStatus, error.message, true);
+		communityToast(error.message, true);
 	} finally {
 		submit.disabled = false;
 	}

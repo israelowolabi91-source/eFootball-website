@@ -119,10 +119,38 @@ database.exec(`
     message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 1200),
     image_file TEXT,
     image_content_type TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    tags TEXT NOT NULL DEFAULT '',
+    is_pinned INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_community_posts_created
     ON community_posts (created_at DESC);
+  CREATE TABLE IF NOT EXISTS community_post_reactions (
+    post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    user_email TEXT NOT NULL COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (post_id, user_email)
+  );
+  CREATE TABLE IF NOT EXISTS community_post_comments (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    parent_id TEXT REFERENCES community_post_comments(id) ON DELETE CASCADE,
+    author_email TEXT NOT NULL COLLATE NOCASE,
+    message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_community_post_comments_post_created
+    ON community_post_comments (post_id, created_at);
+  CREATE TABLE IF NOT EXISTS community_post_reports (
+    id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+    reporter_email TEXT NOT NULL COLLATE NOCASE,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL,
+    UNIQUE (post_id, reporter_email)
+  );
   CREATE TABLE IF NOT EXISTS community_chat_messages (
     id TEXT PRIMARY KEY,
     sender_email TEXT NOT NULL COLLATE NOCASE,
@@ -163,6 +191,9 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS idx_profile_feedback_created
     ON profile_feedback (created_at DESC);
 `);
+const communityPostColumns = new Set(database.pragma('table_info(community_posts)').map((column) => column.name));
+if (!communityPostColumns.has('tags')) database.exec("ALTER TABLE community_posts ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+if (!communityPostColumns.has('is_pinned')) database.exec('ALTER TABLE community_posts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
 const selectSiteContent = database.prepare('SELECT content_json FROM site_content WHERE key = ?');
 const upsertSiteContent = database.prepare(`
   INSERT INTO site_content (key, content_json, updated_at)
@@ -652,10 +683,10 @@ const findSessionUser = (req, users) => {
 };
 const publicAwards = (user) => (Array.isArray(user.awards) ? user.awards : []).slice(0, 20).map((award) => ({
   id: String(award.id || ''),
-  type: ['badge', 'cup', 'medal'].includes(award.type) ? award.type : 'medal',
+  type: ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'].includes(award.type) ? award.type : 'medal',
   title: String(award.title || '').slice(0, 32),
-  theme: ['gold', 'ice', 'violet', 'crimson', 'emerald'].includes(award.theme) ? award.theme : 'gold',
-  effect: ['shine', 'pulse', 'sparkle'].includes(award.effect) ? award.effect : 'shine',
+  theme: ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'].includes(award.theme) ? award.theme : 'gold',
+  effect: ['shine', 'pulse', 'sparkle', 'reveal'].includes(award.effect) ? award.effect : 'shine',
   awardedAt: award.awardedAt || null
 })).filter((award) => award.title);
 const publicProfile = (user) => {
@@ -1195,6 +1226,20 @@ const communityPostRateLimit = rateLimit({
   legacyHeaders: false,
   message: { message: 'You have reached the community posting limit. Try again later.' }
 });
+const communityInteractionRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You are interacting too quickly. Try again in a few minutes.' }
+});
+const communityReportRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You have reached the community report limit. Try again later.' }
+});
 const communityChatRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 50,
@@ -1264,6 +1309,13 @@ app.use((req, res, next) => {
   }
   next();
 });
+const matchResultJsonParser = express.json({ limit: '18mb' });
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/api\/matches\/[^/]+\/result$/.test(req.path)) {
+    return matchResultJsonParser(req, res, next);
+  }
+  next();
+});
 app.use(express.json({ limit: '8mb' }));
 app.use((req, res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
@@ -1314,17 +1366,17 @@ app.use((req, res, next) => {
   const publicHtml = new Set([
     '/index.html', '/tournaments.html', '/rankings.html', '/play.html',
     '/matches.html', '/community.html', '/cup.html', '/login.html', '/signup.html',
-    '/profile.html', '/privacy.html', '/terms.html', '/records.html'
+    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html'
   ]);
   const publicAssets = new Set([
     '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css',
-    '/sw.js', '/favicon.png', '/manifest.webmanifest'
+    '/sw.js', '/favicon.png', '/kicki.svg', '/manifest.webmanifest'
   ]);
   const publicFile = publicHtml.has(normalized) ||
     publicAssets.has(normalized) ||
     /^\/images\/[\w./-]+\.(?:png|jpg|jpeg|webp|svg|ico)$/.test(normalized);
   if (!['GET', 'HEAD'].includes(req.method)) return next();
-  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html']);
+  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html']);
   if (publicHtml.has(normalized) && !authLandingPages.has(normalized) && !findSessionUser(req, readUsers())) {
     const requestedPath = req.originalUrl.length <= 2048 ? req.originalUrl : '/index.html';
     return res.redirect(302, `/login.html?next=${encodeURIComponent(requestedPath)}`);
@@ -2076,6 +2128,21 @@ app.get('/api/site/dashboard', (req, res) => {
           outcome: myScore > opponentScore ? 'win' : myScore < opponentScore ? 'loss' : 'draw'
         };
       });
+    const matchUpdates = userMatches.flatMap((match) => {
+      let kind = '';
+      if (match.status === 'pending' && match.opponentEmail === signedInUser.email) kind = 'invitation';
+      else if (match.rescheduleProposal && match.rescheduleProposal.proposedBy !== signedInUser.email) kind = 'reschedule';
+      else if (match.status === 'awaiting-opponent' && !match.result?.reports?.[signedInUser.email]) kind = 'score-confirmation';
+      if (!kind) return [];
+      const opponent = users[match.challengerEmail === signedInUser.email ? match.opponentEmail : match.challengerEmail];
+      return [{
+        id: match.id,
+        kind,
+        opponent: opponent?.gamerTag || 'Opponent',
+        scheduledAt: match.rescheduleProposal?.scheduledAt || match.scheduledAt,
+        competition: match.competition || 'open'
+      }];
+    }).slice(0, 5);
     const streakResult = recentPersonalResults[0]?.outcome;
     const streak = streakResult
       ? recentPersonalResults.filter((result) => result.outcome === streakResult).length
@@ -2105,7 +2172,8 @@ app.get('/api/site/dashboard', (req, res) => {
         competition: nextMatch.competition || 'open',
         status: nextMatch.status
       } : null,
-      recentResults: recentPersonalResults.slice(0, 3)
+      matchUpdates,
+      recentResults: recentPersonalResults.slice(0, 5)
     };
   }
   if (userRecordsChanged) writeUsers(users);
@@ -2580,7 +2648,7 @@ const saveScoreEvidence = (matchId, userId, evidence) => {
   const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(evidence);
   if (!parsed) throw new Error('Upload a PNG, JPEG, or WebP screenshot.');
   const contents = Buffer.from(parsed[2], 'base64');
-  if (!contents.length || contents.length > 5 * 1024 * 1024) throw new Error('Screenshots must be smaller than 5 MB.');
+  if (!contents.length || contents.length > 12 * 1024 * 1024) throw new Error('Converted screenshots must be 12 MB or smaller.');
   const declaredType = parsed[1];
   const isPng = contents.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   const isJpeg = contents.length >= 3 && contents[0] === 0xff && contents[1] === 0xd8 && contents[2] === 0xff;
@@ -3276,9 +3344,9 @@ app.put('/api/admin/users/:id', requireAdmin, (req, res) => {
   }
   if (awards !== undefined) {
     if (!Array.isArray(awards) || awards.length > 20) return res.status(400).json({ message: 'A player can have up to 20 prizes.' });
-    const allowedTypes = ['badge', 'cup', 'medal'];
-    const allowedThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald'];
-    const allowedEffects = ['shine', 'pulse', 'sparkle'];
+    const allowedTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+    const allowedThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
+    const allowedEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
     const cleanAwards = [];
     for (const award of awards) {
       const title = String(award?.title || '').trim();
@@ -3687,22 +3755,83 @@ app.get('/api/site/live-streams', (req, res) => {
 app.get('/api/site/community', (req, res) => {
   const users = readUsers();
   const signedInUser = findSessionUser(req, users);
+  const validTypes = ['news', 'discussion', 'looking-friendly', 'looking-ranked'];
+  const category = String(req.query.category || 'all');
+  const sort = String(req.query.sort || 'latest');
+  const tag = String(req.query.tag || '').trim();
+  const search = String(req.query.search || '').trim();
+  const page = Number(req.query.page || 1);
+  if (!['all', ...validTypes].includes(category)) return res.status(400).json({ message: 'Choose a valid community category.' });
+  if (!['latest', 'liked'].includes(sort)) return res.status(400).json({ message: 'Choose latest or most liked sorting.' });
+  if (tag.length > 24) return res.status(400).json({ message: 'Choose a tag no longer than 24 characters.' });
+  if (search.length > 120) return res.status(400).json({ message: 'Search text must be 120 characters or fewer.' });
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) return res.status(400).json({ message: 'Choose a valid community page.' });
+  const where = [];
+  const parameters = [];
+  if (category !== 'all') {
+    where.push('post_type = ?');
+    parameters.push(category);
+  }
+  if (search) {
+    where.push('(instr(lower(message), lower(?)) > 0 OR instr(lower(tags), lower(?)) > 0)');
+    parameters.push(search, search);
+  }
+  if (tag) {
+    where.push("instr(',' || lower(tags) || ',', ',' || lower(?) || ',') > 0");
+    parameters.push(tag);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = database.prepare(`SELECT COUNT(*) AS count FROM community_posts ${whereSql}`).get(...parameters).count;
+  const pageSize = 10;
+  const offset = (page - 1) * pageSize;
+  const orderBy = sort === 'liked'
+    ? 'is_pinned DESC, like_count DESC, created_at DESC'
+    : 'is_pinned DESC, created_at DESC';
   const posts = database.prepare(`
-    SELECT id, author_email, post_type, message, image_file, created_at
+    SELECT
+      community_posts.id,
+      community_posts.author_email,
+      community_posts.post_type,
+      community_posts.message,
+      community_posts.image_file,
+      community_posts.created_at,
+      community_posts.tags,
+      community_posts.is_pinned,
+      (SELECT COUNT(*) FROM community_post_reactions WHERE post_id = community_posts.id) AS like_count,
+      (SELECT COUNT(*) FROM community_post_comments WHERE post_id = community_posts.id) AS comment_count,
+      EXISTS (
+        SELECT 1 FROM community_post_reactions
+        WHERE post_id = community_posts.id AND user_email = ?
+      ) AS liked_by_me,
+      EXISTS (
+        SELECT 1 FROM community_post_reports
+        WHERE post_id = community_posts.id AND reporter_email = ?
+      ) AS reported_by_me
     FROM community_posts
-    ORDER BY created_at DESC
-    LIMIT 60
-  `).all().map((post) => {
+    ${whereSql}
+    ORDER BY ${orderBy}
+    LIMIT ? OFFSET ?
+  `).all(signedInUser?.email || '', signedInUser?.email || '', ...parameters, pageSize, offset).map((post) => {
     const author = users[post.author_email.toLowerCase()];
+    const isMine = Boolean(signedInUser && signedInUser.email.toLowerCase() === post.author_email.toLowerCase());
+    const canModerate = Boolean(signedInUser && isCommunityModerator(signedInUser));
     return {
       id: post.id,
       type: post.post_type,
       message: post.message,
       imageUrl: post.image_file ? `/api/site/community/posts/${encodeURIComponent(post.id)}/image` : null,
+      tags: post.tags ? post.tags.split(',').filter(Boolean) : [],
+      isPinned: Boolean(post.is_pinned),
+      likeCount: post.like_count,
+      commentCount: post.comment_count,
+      likedByMe: Boolean(post.liked_by_me),
+      reportedByMe: Boolean(post.reported_by_me),
       author: author ? { id: author.id, gamerTag: author.gamerTag || 'Player', avatarUrl: publicMatchProfile(author).avatarUrl } : { id: null, gamerTag: 'Player', avatarUrl: null },
       createdAt: post.created_at,
-      isMine: Boolean(signedInUser && signedInUser.email.toLowerCase() === post.author_email.toLowerCase()),
-      canDelete: Boolean(signedInUser && (signedInUser.email.toLowerCase() === post.author_email.toLowerCase() || isCommunityModerator(signedInUser)))
+      isMine,
+      canDelete: Boolean(isMine || canModerate),
+      canModerate,
+      canReport: Boolean(signedInUser && !isMine && !post.reported_by_me)
     };
   });
   const allMatches = readMatches();
@@ -3737,9 +3866,11 @@ app.get('/api/site/community', (req, res) => {
       canDelete: Boolean(signedInUser && (signedInUser.email.toLowerCase() === clip.uploader_email.toLowerCase() || isCommunityModerator(signedInUser)))
     };
   }).filter(Boolean);
+  const availableTags = [...new Set(database.prepare("SELECT tags FROM community_posts WHERE tags <> ''").all()
+    .flatMap((entry) => entry.tags.split(',').map((entryTag) => entryTag.trim()).filter(Boolean)))].sort((a, b) => a.localeCompare(b));
 
   res.setHeader('Cache-Control', 'private, no-store');
-  res.json({ ok: true, posts, clips });
+  res.json({ ok: true, posts, clips, tags: availableTags, page, pageSize, total, hasMore: offset + posts.length < total });
 });
 
 app.get('/api/site/community/posts/:id/image', (req, res) => {
@@ -3756,6 +3887,43 @@ app.get('/api/site/community/posts/:id/image', (req, res) => {
       res.status(404).json({ message: 'This community image is unavailable.' });
     }
   });
+});
+
+app.get('/api/site/community/posts/:id/comments', (req, res) => {
+  const post = database.prepare('SELECT id FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Community post not found.' });
+  const users = readUsers();
+  const currentUser = findSessionUser(req, users);
+  const rows = database.prepare(`
+    SELECT id, parent_id, author_email, message, created_at, updated_at
+    FROM community_post_comments
+    WHERE post_id = ?
+    ORDER BY created_at ASC, rowid ASC
+  `).all(post.id);
+  const comments = new Map(rows.map((entry) => {
+    const author = users[entry.author_email.toLowerCase()];
+    const isMine = Boolean(currentUser && currentUser.email.toLowerCase() === entry.author_email.toLowerCase());
+    return [entry.id, {
+      id: entry.id,
+      parentId: entry.parent_id,
+      message: entry.message,
+      createdAt: entry.created_at,
+      updatedAt: entry.updated_at,
+      author: { gamerTag: author?.gamerTag || 'Player' },
+      isMine,
+      canEdit: isMine,
+      canDelete: Boolean(isMine || (currentUser && isCommunityModerator(currentUser))),
+      replies: []
+    }];
+  }));
+  const roots = [];
+  for (const comment of comments.values()) {
+    const parent = comment.parentId && comments.get(comment.parentId);
+    if (parent) parent.replies.push(comment);
+    else roots.push(comment);
+  }
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ comments: roots });
 });
 
 app.get('/api/site/community/clips/:id/video', (req, res) => {
@@ -3784,6 +3952,14 @@ app.post('/api/community/posts', communityPostRateLimit, (req, res) => {
   if (typeof req.body?.message !== 'string') return res.status(400).json({ message: 'Write a message for your community post.' });
   const message = req.body.message.trim();
   if (!message || message.length > 1200) return res.status(400).json({ message: 'Community posts must contain 1 to 1,200 characters.' });
+  if (typeof (req.body?.tags ?? '') !== 'string' || (req.body.tags || '').length > 150) {
+    return res.status(400).json({ message: 'Post tags must be 150 characters or fewer.' });
+  }
+  const tags = (req.body.tags || '').split(',').map((tag) => tag.trim().replace(/^#+/, '')).filter(Boolean);
+  const uniqueTags = [...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values()];
+  if (uniqueTags.length > 5 || uniqueTags.some((tag) => tag.length > 24)) {
+    return res.status(400).json({ message: 'Add up to five tags, each no longer than 24 characters.' });
+  }
 
   let image = null;
   if (req.body.imageDataUrl) {
@@ -3797,15 +3973,186 @@ app.post('/api/community/posts', communityPostRateLimit, (req, res) => {
   const createdAt = new Date().toISOString();
   try {
     database.prepare(`
-      INSERT INTO community_posts (id, author_email, post_type, message, image_file, image_content_type, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, user.email, postType, message, image?.file || null, image?.contentType || null, createdAt);
+      INSERT INTO community_posts (id, author_email, post_type, message, image_file, image_content_type, created_at, tags)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, user.email, postType, message, image?.file || null, image?.contentType || null, createdAt, uniqueTags.join(','));
   } catch (error) {
     if (image) removeCommunityMedia(image.file);
     console.error('Community post could not be saved:', error);
     return res.status(500).json({ message: 'Your community post could not be saved. Try again later.' });
   }
   res.status(201).json({ ok: true, id, message: 'Your post is now visible in the Community.' });
+});
+
+app.post('/api/community/posts/:id/reactions', communityInteractionRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to react to community posts.' });
+  const post = database.prepare('SELECT id FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Community post not found.' });
+  const toggleReaction = database.transaction(() => {
+    const existing = database.prepare('SELECT 1 FROM community_post_reactions WHERE post_id = ? AND user_email = ?').get(post.id, user.email);
+    if (existing) {
+      database.prepare('DELETE FROM community_post_reactions WHERE post_id = ? AND user_email = ?').run(post.id, user.email);
+    } else {
+      database.prepare('INSERT INTO community_post_reactions (post_id, user_email, created_at) VALUES (?, ?, ?)').run(post.id, user.email, new Date().toISOString());
+    }
+    return {
+      liked: !existing,
+      count: database.prepare('SELECT COUNT(*) AS count FROM community_post_reactions WHERE post_id = ?').get(post.id).count
+    };
+  });
+  try {
+    res.json({ ok: true, ...toggleReaction() });
+  } catch (error) {
+    console.error(`Community reaction could not be updated for post ${post.id}:`, error);
+    res.status(500).json({ message: 'Your reaction could not be updated. Try again later.' });
+  }
+});
+
+app.post('/api/community/posts/:id/comments', communityInteractionRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to comment on community posts.' });
+  const post = database.prepare('SELECT id FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Community post not found.' });
+  if (typeof req.body?.message !== 'string') return res.status(400).json({ message: 'Write a comment before posting.' });
+  const message = req.body.message.trim();
+  if (!message || message.length > 500) return res.status(400).json({ message: 'Comments must contain 1 to 500 characters.' });
+  let parentId = null;
+  if (req.body.parentId !== undefined && req.body.parentId !== null && req.body.parentId !== '') {
+    const parent = database.prepare('SELECT id, parent_id FROM community_post_comments WHERE id = ? AND post_id = ?').get(String(req.body.parentId), post.id);
+    if (!parent || parent.parent_id) return res.status(400).json({ message: 'Replies must be attached to a comment on this post.' });
+    parentId = parent.id;
+  }
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  try {
+    database.prepare(`
+      INSERT INTO community_post_comments (id, post_id, parent_id, author_email, message, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, post.id, parentId, user.email, message, createdAt);
+  } catch (error) {
+    console.error('Community comment could not be saved:', error);
+    return res.status(500).json({ message: 'Your comment could not be saved. Try again later.' });
+  }
+  const author = user.gamerTag || 'Player';
+  res.status(201).json({
+    comment: {
+      id, parentId, message, createdAt, updatedAt: null, author: { gamerTag: author },
+      isMine: true, canEdit: true, canDelete: true, replies: []
+    },
+    message: 'Comment posted.'
+  });
+});
+
+app.patch('/api/community/comments/:id', communityInteractionRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to edit your comment.' });
+  const comment = database.prepare('SELECT id, author_email FROM community_post_comments WHERE id = ?').get(req.params.id);
+  if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+  if (comment.author_email.toLowerCase() !== user.email.toLowerCase()) return res.status(403).json({ message: 'You can only edit your own comments.' });
+  if (typeof req.body?.message !== 'string') return res.status(400).json({ message: 'Write a comment before saving.' });
+  const message = req.body.message.trim();
+  if (!message || message.length > 500) return res.status(400).json({ message: 'Comments must contain 1 to 500 characters.' });
+  const updatedAt = new Date().toISOString();
+  try {
+    database.prepare('UPDATE community_post_comments SET message = ?, updated_at = ? WHERE id = ?').run(message, updatedAt, comment.id);
+  } catch (error) {
+    console.error(`Community comment could not be updated: ${comment.id}`, error);
+    return res.status(500).json({ message: 'Your comment could not be updated. Try again later.' });
+  }
+  res.json({ ok: true, message, updatedAt });
+});
+
+app.delete('/api/community/comments/:id', communityInteractionRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to remove a comment.' });
+  const comment = database.prepare('SELECT id, author_email FROM community_post_comments WHERE id = ?').get(req.params.id);
+  if (!comment) return res.status(404).json({ message: 'Comment not found.' });
+  if (comment.author_email.toLowerCase() !== user.email.toLowerCase() && !isCommunityModerator(user)) {
+    return res.status(403).json({ message: 'You can only remove your own comments.' });
+  }
+  try {
+    database.prepare('DELETE FROM community_post_comments WHERE id = ?').run(comment.id);
+  } catch (error) {
+    console.error(`Community comment could not be removed: ${comment.id}`, error);
+    return res.status(500).json({ message: 'The comment could not be removed. Try again later.' });
+  }
+  res.json({ ok: true, message: 'Comment removed.' });
+});
+
+app.post('/api/community/posts/:id/report', communityReportRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in to report a community post.' });
+  const post = database.prepare('SELECT id, author_email FROM community_posts WHERE id = ?').get(req.params.id);
+  if (!post) return res.status(404).json({ message: 'Community post not found.' });
+  if (post.author_email.toLowerCase() === user.email.toLowerCase()) return res.status(400).json({ message: 'You cannot report your own post.' });
+  const reason = String(req.body?.reason || '');
+  if (!['spam', 'harassment', 'off-topic', 'other'].includes(reason)) return res.status(400).json({ message: 'Choose a valid reason for reporting this post.' });
+  try {
+    database.prepare(`
+      INSERT INTO community_post_reports (id, post_id, reporter_email, reason, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(crypto.randomUUID(), post.id, user.email, reason, new Date().toISOString());
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You have already reported this post.' });
+    console.error('Community post report could not be saved:', error);
+    return res.status(500).json({ message: 'Your report could not be saved. Try again later.' });
+  }
+  res.status(201).json({ ok: true, message: 'Report sent to the community moderators.' });
+});
+
+app.get('/api/admin/community/reports', requireAdmin, (req, res) => {
+  const users = readUsers();
+  const reports = database.prepare(`
+    SELECT community_post_reports.id, community_post_reports.post_id, community_post_reports.reporter_email,
+      community_post_reports.reason, community_post_reports.created_at, community_posts.author_email,
+      community_posts.message
+    FROM community_post_reports
+    JOIN community_posts ON community_posts.id = community_post_reports.post_id
+    WHERE community_post_reports.status = 'open'
+    ORDER BY community_post_reports.created_at DESC
+    LIMIT 100
+  `).all().map((report) => ({
+    id: report.id,
+    postId: report.post_id,
+    reason: report.reason,
+    createdAt: report.created_at,
+    message: report.message,
+    reporter: users[report.reporter_email.toLowerCase()]?.gamerTag || 'Player',
+    author: users[report.author_email.toLowerCase()]?.gamerTag || 'Player'
+  }));
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ reports });
+});
+
+app.patch('/api/admin/community/reports/:id', requireAdmin, (req, res) => {
+  if (req.body?.status !== 'reviewed') return res.status(400).json({ message: 'Mark this report as reviewed to continue.' });
+  let result;
+  try {
+    result = database.prepare("UPDATE community_post_reports SET status = 'reviewed' WHERE id = ? AND status = 'open'").run(req.params.id);
+  } catch (error) {
+    console.error(`Community report could not be updated: ${req.params.id}`, error);
+    return res.status(500).json({ message: 'The report could not be updated. Try again later.' });
+  }
+  if (!result.changes) return res.status(404).json({ message: 'Open community report not found.' });
+  res.json({ ok: true, message: 'Report marked as reviewed.' });
+});
+
+app.patch('/api/community/posts/:id/pin', communityInteractionRateLimit, (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in as a moderator to pin posts.' });
+  if (!isCommunityModerator(user)) return res.status(403).json({ message: 'Only community moderators can pin posts.' });
+  const pinned = req.body?.pinned;
+  if (typeof pinned !== 'boolean') return res.status(400).json({ message: 'Choose whether to pin or unpin this post.' });
+  let result;
+  try {
+    result = database.prepare('UPDATE community_posts SET is_pinned = ? WHERE id = ?').run(pinned ? 1 : 0, req.params.id);
+  } catch (error) {
+    console.error(`Community post pin could not be updated: ${req.params.id}`, error);
+    return res.status(500).json({ message: 'The post could not be pinned. Try again later.' });
+  }
+  if (!result.changes) return res.status(404).json({ message: 'Community post not found.' });
+  res.json({ ok: true, pinned, message: pinned ? 'Post pinned.' : 'Post unpinned.' });
 });
 
 app.delete('/api/community/posts/:id', (req, res) => {

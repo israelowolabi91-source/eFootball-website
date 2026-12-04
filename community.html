@@ -8,11 +8,11 @@
     <title>Community | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=58">
-    <link rel="stylesheet" href="community.css?v=1">
+    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="community.css?v=4">
     <script src="site-config.js"></script>
-    <script src="script.js?v=58" defer></script>
-    <script src="community.js?v=2" defer></script>
+    <script src="script.js?v=64" defer></script>
+    <script src="community.js?v=5" defer></script>
 </head>
 <body class="app-page community-page">
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -102,9 +102,35 @@
                 </div>
                 <span class="community-section-mark" aria-hidden="true">02</span>
             </header>
+            <div class="community-feed-toolbar" role="search" aria-label="Filter community posts">
+                <label for="community-search">Search posts
+                    <input id="community-search" type="search" maxlength="120" placeholder="Search posts or tags">
+                </label>
+                <label for="community-category-filter">Category
+                    <select id="community-category-filter">
+                        <option value="all">All categories</option>
+                        <option value="news">eFootball news</option>
+                        <option value="discussion">Discussions</option>
+                        <option value="looking-friendly">Friendly matches</option>
+                        <option value="looking-ranked">Ranked matches</option>
+                    </select>
+                </label>
+                <label for="community-tag-filter">Tag
+                    <select id="community-tag-filter">
+                        <option value="">All tags</option>
+                    </select>
+                </label>
+                <label for="community-sort">Sort posts
+                    <select id="community-sort">
+                        <option value="latest">Latest</option>
+                        <option value="liked">Most liked</option>
+                    </select>
+                </label>
+            </div>
             <div class="community-feed-layout">
-                <div class="community-feed-list" id="community-post-list" aria-live="polite">
-                    <p class="community-empty-state">Loading community posts…</p>
+                <div class="community-feed-list" id="community-post-list" aria-live="polite" aria-busy="true">
+                    <div class="community-post-skeleton" aria-hidden="true"><span></span><i></i><i></i></div>
+                    <div class="community-post-skeleton" aria-hidden="true"><span></span><i></i><i></i></div>
                 </div>
                 <div class="community-feed-aside">
                     <p class="community-card-kicker">YOUR TURN</p>
@@ -116,8 +142,17 @@
                         <span><i class="community-guide-dot friendly-dot"></i> Friendly match calls</span>
                         <span><i class="community-guide-dot ranked-dot"></i> Ranked match calls</span>
                     </div>
+                    <section class="community-report-queue" id="community-report-queue" aria-labelledby="community-report-queue-title" hidden>
+                        <div class="community-report-queue-heading">
+                            <h4 id="community-report-queue-title">Reports for review</h4>
+                            <button class="community-report-refresh" id="community-report-refresh" type="button" aria-controls="community-report-list">Refresh</button>
+                        </div>
+                        <div id="community-report-list" aria-live="polite"></div>
+                    </section>
                 </div>
             </div>
+            <p class="community-feed-status" id="community-feed-status" role="status" aria-live="polite"></p>
+            <button class="community-button community-load-more" id="community-load-more" type="button" hidden>Load more posts</button>
             <div class="community-composer community-post-composer-wrap" id="community-post-composer-wrap" hidden>
                 <form id="community-post-form">
                     <label for="community-post-type">What are you posting?</label>
@@ -127,12 +162,14 @@
                         <option value="looking-friendly">Looking for a friendly</option>
                         <option value="looking-ranked">Looking for a ranked match</option>
                     </select>
+                    <label for="community-post-tags">Tags <span class="community-field-note">Optional · separate up to 5 tags with commas</span></label>
+                    <input id="community-post-tags" name="tags" type="text" maxlength="150" placeholder="e.g. tactics, myClub, matchday">
                     <label for="community-post-message">Your post</label>
                     <textarea id="community-post-message" name="message" rows="4" maxlength="1200" placeholder="Share an update, start a conversation, or say when you’re free to play." required></textarea>
                     <div class="community-post-form-bottom">
                         <label class="community-image-picker" for="community-post-image">Add an image <span>JPG, PNG, or WebP · 5 MB max</span></label>
                         <input id="community-post-image" name="image" type="file" accept="image/png,image/jpeg,image/webp">
-                        <span class="community-character-count" id="community-post-count">0 / 1,200</span>
+                        <span class="community-character-count" id="community-post-count" aria-live="polite">0 / 1,200</span>
                     </div>
                     <div class="community-image-preview" id="community-image-preview" hidden></div>
                     <p class="community-form-message" id="community-post-status" role="status" aria-live="polite"></p>
@@ -173,6 +210,7 @@
             </div>
         </section>
     </main>
+    <div class="community-toast" id="community-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <footer class="site-footer">
         <div class="footer-inner">
