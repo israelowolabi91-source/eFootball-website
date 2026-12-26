@@ -713,18 +713,19 @@
                 const tier = tierInfo(rating);
                 const eloPercent = Math.min(100, Math.max(5, Math.round(((rating - 500) / 2000) * 100)));
                 const profileAwardIcons = { badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈', 'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐' };
+                Object.assign(profileAwardIcons, { 'hat-trick': '⚡', unbeaten: '🛡', centurion: '💯', 'iron-wall': '🧱', comeback: '↗' });
                 const profileAwardThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
                 const profileAwardEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
                 const profileAwards = Array.isArray(me.awards) ? me.awards.filter((award) => award?.title).slice(0, 20) : [];
                 const featuredAward = profileAwards[0];
                 const featuredAwardTheme = profileAwardThemes.includes(featuredAward?.theme) ? featuredAward.theme : 'gold';
                 const featuredAwardEffect = profileAwardEffects.includes(featuredAward?.effect) ? featuredAward.effect : 'shine';
-                const awardsMarkup = profileAwards.length ? `<div class="profile-prize-gallery" aria-label="Player prizes">${profileAwards.map((award) => {
+                const awardsMarkup = profileAwards.length ? `<span class="profile-prize-gallery is-inline" aria-label="Player prizes">${profileAwards.slice(0, 3).map((award) => {
                     const type = Object.prototype.hasOwnProperty.call(profileAwardIcons, award.type) ? award.type : 'medal';
                     const theme = profileAwardThemes.includes(award.theme) ? award.theme : 'gold';
                     const effect = profileAwardEffects.includes(award.effect) ? award.effect : 'shine';
                     return `<span class="player-prize-pill prize-${type} prize-theme-${theme} prize-effect-${effect}" title="${escapeHtml(award.title)}"><span aria-hidden="true">${profileAwardIcons[type]}</span>${escapeHtml(award.title)}</span>`;
-                }).join('')}</div>` : '';
+                }).join('')}${profileAwards.length > 3 ? `<span class="player-prize-more">+${profileAwards.length - 3}</span>` : ''}</span>` : '';
                 const challengeReturnPath = `matches.html?challengePlayer=${encodeURIComponent(me.id)}#challenges`;
                 const challengeLoginUrl = new URL('login.html', window.location.href);
                 challengeLoginUrl.searchParams.set('next', challengeReturnPath);
@@ -747,7 +748,7 @@
                             m.status === 'approved' ? 'Completed' :
                             m.status || 'Unknown';
                         const ratingChange = m.ratingChange != null
-                            ? `<span class="${m.ratingChange >= 0 ? 'rating-plus' : 'rating-minus'}">${m.ratingChange >= 0 ? '+' : ''}${m.ratingChange}</span>`
+                            ? `<span class="${m.ratingChange >= 0 ? 'rating-plus' : 'rating-minus'}">${m.ratingChange >= 0 ? '+' : ''}${m.ratingChange} XP</span>`
                             : '<span style="color:#4a5568">—</span>';
                         return `
                             <div class="match-history-row">
@@ -823,10 +824,9 @@
                     <aside class="profile-sidebar">
                         <div class="profile-card-main">
                             <div class="profile-avatar-lg${avatarUrl ? ' has-photo' : ''}${featuredAward ? ` profile-honored prize-theme-${featuredAwardTheme} prize-effect-${featuredAwardEffect}` : ''}" id="profile-avatar-lg">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(gamerTag)} profile photo">` : gamerTag.charAt(0).toUpperCase()}</div>
-                            <h2 class="profile-display-name" id="profile-display-name">${escapeHtml(name)}</h2>
+                            <h2 class="profile-display-name" id="profile-display-name">${escapeHtml(name)}${awardsMarkup}</h2>
                             <p class="profile-gamertag-lg">@${escapeHtml(gamerTag)}</p>
                             <span class="profile-tier-chip ${tier.cls}">${tier.icon} ${tier.name}</span>
-                            ${awardsMarkup}
                             <a class="profile-whatsapp-invite" href="${escapeHtml(whatsappChallengeUrl)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">◉</span> Invite someone to challenge you</a>
                             <div class="profile-elo-display">
                                 <small>XP RATING</small>

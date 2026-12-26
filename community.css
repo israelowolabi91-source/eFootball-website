@@ -312,6 +312,9 @@
 	font-size: 2rem;
 	text-decoration: none;
 }
+.community-video-fallback { display: grid; min-height: 150px; place-items: center; padding: 18px; background: linear-gradient(145deg,#122744,#081424); color: #d9bf83; text-align: center; text-decoration: none; }
+.community-external-clip { padding: 18px; font-size: .86rem; font-weight: 850; text-align: center; }
+.community-post-image.is-unavailable { display: grid; min-height: 120px; place-items: center; background: #091a2b; color: #9fb0c3; object-fit: contain; }
 
 .community-clip-meta,
 .community-post-content {

@@ -787,7 +787,7 @@
 
             <div class="header-actions" id="header-actions">
                 <a class="header-sign-in" href="login.html">Sign in</a>
-                <a class="header-action" href="#tournament-grid">Explore events</a>
+                <a class="header-action" href="#tournament-grid-section">Explore events</a>
             </div>
         </div>
     </header>
@@ -796,13 +796,13 @@
         <section class="tournament-hero" aria-labelledby="tournament-title">
             <div class="tournament-hero-copy">
                 <span class="tourn-header-badge">⚡ Football competition hub</span>
-                <h1 id="tournament-title">Build your season.<br><em>Play your way.</em></h1>
-                <p>Explore real football competition formats, enter league events, or set up a community tournament from your player account.</p>
-                <a class="tournament-primary-cta" href="#organize-tournament">Organize a tournament <span aria-hidden="true">↓</span></a>
+                <h1 id="tournament-title">Find your next fixture.<br><em>Make it count.</em></h1>
+                <p>Browse official editions, check platform and entry rules, then build a verified record through every round.</p>
+                <a class="tournament-primary-cta" href="#tournament-grid-section">Explore competitions <span aria-hidden="true">↓</span></a>
             </div>
 
             <aside class="featured-tournament" id="featured-cup-card" aria-label="Featured tournament" hidden>
-                <div class="featured-topline"><span class="featured-label">Featured Tournament</span><span class="event-status status-open" id="featured-cup-status"><i></i> Loading</span></div>
+                <div class="featured-topline"><span class="featured-label">THE FEATURED EDITION</span><span class="event-status status-open" id="featured-cup-status"><i></i> Loading</span></div>
                 <div class="featured-emblem" id="featured-cup-badge" aria-hidden="true">LC</div>
                 <p class="featured-kicker" id="featured-cup-kicker">Featured tournament</p>
                 <h2 id="featured-cup-title">Featured tournament</h2>
@@ -816,13 +816,25 @@
             </aside>
         </section>
 
+        <section class="tournament-at-a-glance" aria-label="Competition overview">
+            <div><span>EDITIONS</span><strong id="official-editions-count">—</strong><small>Published by the league</small></div>
+            <div><span>ENTRY OPEN</span><strong id="open-entries-count">—</strong><small>Register while places last</small></div>
+            <div><span>PLAYER RECORD</span><strong>Verified</strong><small>Results stay on your profile</small></div>
+        </section>
+
+        <section class="public-cup-hub" id="public-cup-section" aria-labelledby="public-cup-title" hidden>
+            <div class="public-cup-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> Featured knockout event</p><h2 id="public-cup-title">League Cup bracket</h2><p id="public-cup-status" class="rank-data-note" role="status" aria-live="polite"></p></div><span class="public-cup-format">SINGLE ELIMINATION</span></div>
+            <div class="public-cup-rounds" id="public-cup-bracket" aria-live="polite"></div>
+        </section>
+
         <section class="event-format-guide" id="organize-tournament" aria-labelledby="organize-title">
             <div class="event-format-guide-heading">
                 <p class="eyebrow"><span class="eyebrow-line"></span> Community organizer</p>
-                <h2 id="organize-title">Create a league or tournament.</h2>
-                <p>Build a knockout cup, league season, groups-to-playoffs, Swiss rounds, ladder, or your own format. Admins review submissions and can edit schedules, rules, limits, and settings before publishing.</p>
+                <h2 id="organize-title">Bring your league to the board.</h2>
+                <p>Set the game format, platform, dates, and match rules. Admin reviews the proposal and publishes approved community events to this page.</p>
             </div>
-            <form id="member-tournament-form" class="member-tournament-form">
+            <button type="button" class="tournament-organizer-toggle" id="member-tournament-toggle" aria-expanded="false" aria-controls="member-tournament-form">Propose an event <span aria-hidden="true">＋</span></button>
+            <form id="member-tournament-form" class="member-tournament-form" hidden>
                 <label>Competition name<input name="title" maxlength="70" minlength="3" required placeholder="e.g. Friday Night Champions League"></label>
                 <label>Competition type<select name="eventKind"><option value="league">League season</option><option value="tournament">Tournament</option><option value="cup">Cup</option><option value="ladder">Ladder</option><option value="community">Community event</option><option value="custom">Custom format</option></select></label>
                 <label>Format<input name="format" maxlength="80" required list="member-format-options" placeholder="e.g. 4 groups of 4, then playoffs"></label>
@@ -860,8 +872,8 @@
         <section class="tournament-list-section" id="tournament-grid-section">
             <div class="tournament-section-heading">
                 <div>
-                    <p class="eyebrow"><span class="eyebrow-line"></span> Live Competition Directory</p>
-                    <h2 id="events-title">Published tournaments</h2>
+                    <p class="eyebrow"><span class="eyebrow-line"></span> OFFICIAL LEAGUE EDITIONS</p>
+                    <h2 id="events-title">Published competition editions</h2>
                     <p class="section-description">Filter by status, review the organizer’s details, and register when entries are open.</p>
                     <p id="tournament-data-status" class="rank-data-note" role="status" aria-live="polite">Loading events…</p>
                     <button class="quiet-link" id="tournament-retry" type="button" hidden>Retry loading events</button>
@@ -882,6 +894,12 @@
                     <input type="search" id="tourn-search-input" placeholder="Search tournaments or formats..." autocomplete="off">
                 </div>
             </div>
+            <div class="tourn-advanced-filters" aria-label="More event filters">
+                <label>Type<select id="tourn-type-filter"><option value="all">All types</option><option value="cup">Cup</option><option value="league">League</option><option value="tournament">Tournament</option><option value="ladder">Ladder</option><option value="community">Community</option></select></label>
+                <label>Platform<select id="tourn-platform-filter"><option value="all">All platforms</option><option value="mobile">Mobile</option><option value="console">Console / PC</option><option value="cross-platform">Cross-platform</option><option value="any platform">Any platform</option></select></label>
+                <label>Sort<select id="tourn-sort"><option value="recommended">Recommended</option><option value="date">Soonest</option><option value="entries">Most players</option><option value="title">Name A–Z</option></select></label>
+            </div>
+            <p class="tournament-results-count" id="tournament-results-count" aria-live="polite"></p>
 
             <!-- Dynamic Tournaments Cards Grid -->
             <div class="tourn-grid" id="tournament-grid">
@@ -1091,8 +1109,15 @@
     <script>
     (() => {
         const form = document.getElementById('member-tournament-form');
+        const formToggle = document.getElementById('member-tournament-toggle');
         const status = document.getElementById('member-tournament-status');
         const list = document.getElementById('member-tournament-list');
+        formToggle?.addEventListener('click', () => {
+            form.hidden = !form.hidden;
+            formToggle.setAttribute('aria-expanded', String(!form.hidden));
+            formToggle.firstChild.textContent = form.hidden ? 'Propose an event ' : 'Close proposal form ';
+            if (!form.hidden) form.querySelector('input[name="title"]')?.focus();
+        });
         const escape = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
         const loadMemberEvents = async () => {
             try {
@@ -1149,12 +1174,18 @@
         let myCheckInIds = new Set();
         let currentFilter = 'all';
         let searchQuery = '';
+        let currentTypeFilter = 'all';
+        let currentPlatformFilter = 'all';
+        let currentSort = 'recommended';
         let currentActiveTournId = null;
         let viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
         const grid = document.getElementById('tournament-grid');
         const searchInput = document.getElementById('tourn-search-input');
         const filterTabs = document.querySelectorAll('#tourn-filter-tabs .tourn-tab-btn');
+        const typeFilter = document.getElementById('tourn-type-filter');
+        const platformFilter = document.getElementById('tourn-platform-filter');
+        const sortControl = document.getElementById('tourn-sort');
         const myPanel = document.getElementById('my-tournaments-panel');
         const myList = document.getElementById('my-tournaments-list');
         const detailDialog = document.getElementById('event-detail-dialog');
@@ -1162,6 +1193,7 @@
         const dataStatus = document.getElementById('tournament-data-status');
         const retryButton = document.getElementById('tournament-retry');
         const featuredCupCard = document.getElementById('featured-cup-card');
+        const publicCupSection = document.getElementById('public-cup-section');
         const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
         })[character]);
@@ -1183,15 +1215,20 @@
                 dataStatus.textContent = 'The server is waking up. Tournament details will appear shortly…';
             }, 8000);
             try {
-                const [tournRes, myRes] = await Promise.all([
+                const [tournRes, myRes, cupRes] = await Promise.all([
                     fetch('/api/site/tournaments', { cache: 'no-store' }),
-                    fetch('/api/me/tournaments', { credentials: 'same-origin' }).catch(() => null)
+                    fetch('/api/me/tournaments', { credentials: 'same-origin' }).catch(() => null),
+                    fetch('/api/site/cup', { cache: 'no-store' }).catch(() => null)
                 ]);
                 const data = await tournRes.json().catch(() => ({}));
                 if (!tournRes.ok) throw new Error(data.message || 'Tournament data could not be loaded.');
                 allTournaments = Array.isArray(data.tournaments)
                     ? data.tournaments.filter((tournament) => tournament.published !== false)
                     : [];
+                const statusOrder = { 'Registration Open': 0, 'In Progress': 1, 'Coming Soon': 2, Completed: 3, Cancelled: 4 };
+                allTournaments.sort((a, b) => (statusOrder[a.status] ?? 5) - (statusOrder[b.status] ?? 5)
+                    || (Date.parse(a.startsAt || '') || Number.MAX_SAFE_INTEGER) - (Date.parse(b.startsAt || '') || Number.MAX_SAFE_INTEGER)
+                    || String(a.title || '').localeCompare(String(b.title || '')));
 
                 if (myRes && myRes.ok) {
                     const myData = await myRes.json();
@@ -1208,6 +1245,10 @@
                 }
 
                 renderFeaturedCup();
+                if (cupRes?.ok) {
+                    const cupData = await cupRes.json().catch(() => ({}));
+                    renderPublicCup(cupData);
+                }
                 renderGrid();
                 dataStatus.textContent = allTournaments.length
                     ? 'Events and registration availability are managed by league administrators.'
@@ -1224,6 +1265,21 @@
             } finally {
                 window.clearTimeout(wakeTimer);
             }
+        };
+
+        const renderPublicCup = (data) => {
+            const event = data.event;
+            const bracket = data.bracket;
+            if (!event || !bracket || !Array.isArray(bracket.rounds) || !bracket.rounds.length) {
+                publicCupSection.hidden = true;
+                return;
+            }
+            document.getElementById('public-cup-title').textContent = event.title || 'League Cup bracket';
+            const status = document.getElementById('public-cup-status');
+            status.textContent = bracket.champion ? `Champion: ${bracket.champion}` : `${bracket.entrantCount || 'Registered'} entrants · results updated by league administrators`;
+            const rounds = document.getElementById('public-cup-bracket');
+            rounds.innerHTML = bracket.rounds.map((round) => `<section class="public-cup-round"><h3>${escapeHtml(round.name || 'Round')}</h3>${(round.matches || []).map((match) => `<article class="public-cup-match ${match.winner ? 'has-winner' : ''}"><div><span>${escapeHtml(match.p1 || 'TBD')}</span>${match.winner && match.winner === match.p1 ? '<b>WINNER</b>' : ''}</div><span class="public-cup-vs">${match.isBye ? 'BYE' : 'VS'}</span><div><span>${escapeHtml(match.p2 || 'TBD')}</span>${match.winner && match.winner === match.p2 ? '<b>WINNER</b>' : ''}</div>${match.isBye ? '<small>Automatic bye · advances to next round</small>' : ''}</article>`).join('')}</section>`).join('');
+            publicCupSection.hidden = false;
         };
 
         const renderFeaturedCup = () => {
@@ -1258,8 +1314,25 @@
         };
 
         const renderGrid = () => {
+            document.getElementById('official-editions-count').textContent = String(allTournaments.length).padStart(2, '0');
+            document.getElementById('open-entries-count').textContent = String(allTournaments.filter((event) => event.registrationOpen === true && event.status === 'Registration Open').length).padStart(2, '0');
             let filtered = allTournaments.filter(t => {
                 const matchesFilter = currentFilter === 'all' || t.status === currentFilter;
+                const kind = String(`${t.eventType || ''} ${t.badge || ''} ${t.title || ''}`).toLowerCase();
+                const platform = String(t.platform || 'any platform').toLowerCase();
+                const isCup = kind.includes('cup');
+                const isLeague = kind.includes('league');
+                const isLadder = kind.includes('ladder');
+                const isCommunity = kind.includes('community');
+                const matchesType = currentTypeFilter === 'all'
+                    || (currentTypeFilter === 'cup' && isCup)
+                    || (currentTypeFilter === 'league' && isLeague)
+                    || (currentTypeFilter === 'ladder' && isLadder)
+                    || (currentTypeFilter === 'community' && isCommunity)
+                    || (currentTypeFilter === 'tournament' && !isCup && !isLeague && !isLadder && !isCommunity);
+                const matchesPlatform = currentPlatformFilter === 'all'
+                    || (currentPlatformFilter === 'any platform' && (platform.includes('any platform') || platform.includes('all platform')))
+                    || platform.includes(currentPlatformFilter);
                 const matchesSearch = !searchQuery || 
                     (t.title && t.title.toLowerCase().includes(searchQuery)) ||
                     (t.format && t.format.toLowerCase().includes(searchQuery)) ||
@@ -1267,8 +1340,17 @@
                     (t.platform && t.platform.toLowerCase().includes(searchQuery)) ||
                     (t.desc && t.desc.toLowerCase().includes(searchQuery)) ||
                     (t.rules && t.rules.toLowerCase().includes(searchQuery));
-                return matchesFilter && matchesSearch;
+                return matchesFilter && matchesType && matchesPlatform && matchesSearch;
             });
+
+            const statusOrder = { 'Registration Open': 0, 'In Progress': 1, 'Coming Soon': 2, Completed: 3, Cancelled: 4 };
+            if (currentSort === 'date') filtered.sort((a, b) => (Date.parse(a.startsAt || '') || Number.MAX_SAFE_INTEGER) - (Date.parse(b.startsAt || '') || Number.MAX_SAFE_INTEGER));
+            else if (currentSort === 'entries') filtered.sort((a, b) => Number(b.registeredCount || 0) - Number(a.registeredCount || 0));
+            else if (currentSort === 'title') filtered.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+            else filtered.sort((a, b) => (statusOrder[a.status] ?? 5) - (statusOrder[b.status] ?? 5)
+                || (Date.parse(a.startsAt || '') || Number.MAX_SAFE_INTEGER) - (Date.parse(b.startsAt || '') || Number.MAX_SAFE_INTEGER));
+            const resultCount = document.getElementById('tournament-results-count');
+            if (resultCount) resultCount.textContent = `${filtered.length} ${filtered.length === 1 ? 'event' : 'events'} shown`;
 
             if (!filtered.length) {
                 grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: #64748b;">${allTournaments.length ? 'No tournaments found matching your criteria.' : 'No events are published yet.'}</div>`;
@@ -1313,7 +1395,6 @@
                         <div><span>Format:</span> <strong>${escapeHtml(t.format || 'To be announced')}</strong></div>
                         <div><span>Capacity:</span> <strong>${registeredCount} registered / ${escapeHtml(t.slots || 'Unlimited')}</strong>${capacityPercent ? `<span class="tourn-capacity-track" aria-label="${capacityPercent}% full"><i style="width:${capacityPercent}%"></i></span>` : ''}</div>
                         <div><span>Schedule${t.startsAt ? ` · ${escapeHtml(viewerTimeZone)}` : ''}:</span> <strong>${escapeHtml(formatSchedule(t))}</strong></div>
-                        ${t.eventType ? `<div><span>Event type:</span> <strong>${escapeHtml(t.eventType)}</strong></div>` : ''}
                         ${t.platform ? `<div><span>Platform:</span> <strong>${escapeHtml(t.platform)}</strong></div>` : ''}
                         ${t.prizePool ? `<div><span>Prize:</span> <strong>${escapeHtml(t.prizePool)}</strong></div>` : ''}
                         ${t.minXP || t.maxXP ? `<div style="grid-column: 1/-1;"><span>Rating Requirement:</span> <strong>${t.minXP ? escapeHtml(t.minXP) + '+' : 'Any'} ${t.maxXP ? 'to ' + escapeHtml(t.maxXP) + ' XP' : ''}</strong></div>` : ''}
@@ -1467,6 +1548,9 @@
             searchQuery = e.target.value.trim().toLowerCase();
             renderGrid();
         });
+        typeFilter?.addEventListener('change', () => { currentTypeFilter = typeFilter.value; renderGrid(); });
+        platformFilter?.addEventListener('change', () => { currentPlatformFilter = platformFilter.value; renderGrid(); });
+        sortControl?.addEventListener('change', () => { currentSort = sortControl.value; renderGrid(); });
 
         // Grid delegation (clicking card or enter button opens modal)
         grid.addEventListener('click', (e) => {

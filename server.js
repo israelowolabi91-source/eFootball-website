@@ -43,6 +43,8 @@ const ADMIN_SESSION_COOKIE = 'tim_admin_console';
 const adminConsoleSessions = new Map();
 const SESSION_COOKIE = 'tim_league_session';
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
+const playerPresence = new Map();
+const PLAYER_PRESENCE_TTL = 2 * 60 * 1000;
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 const LOGIN_FAILURE_LIMIT = 5;
 const scrypt = promisify(crypto.scrypt);
@@ -758,7 +760,7 @@ const findSessionUser = (req, users) => {
 };
 const publicAwards = (user) => (Array.isArray(user.awards) ? user.awards : []).slice(0, 20).map((award) => ({
   id: String(award.id || ''),
-  type: ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'].includes(award.type) ? award.type : 'medal',
+  type: ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp', 'hat-trick', 'unbeaten', 'centurion', 'iron-wall', 'comeback'].includes(award.type) ? award.type : 'medal',
   title: String(award.title || '').slice(0, 32),
   theme: ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'].includes(award.theme) ? award.theme : 'gold',
   effect: ['shine', 'pulse', 'sparkle', 'reveal'].includes(award.effect) ? award.effect : 'shine',
@@ -808,13 +810,22 @@ const publicMatchProfile = (user) => ({
   losses: user.losses,
   draws: user.draws,
   rankedMatches: user.rankedMatches,
-  awards: publicAwards(user)
+  awards: publicAwards(user),
+  isLive: Boolean(playerPresence.get(String(user.email || '').toLowerCase()) && playerPresence.get(String(user.email || '').toLowerCase()) > Date.now() - PLAYER_PRESENCE_TTL)
 });
 const authenticatedUser = (req) => {
   const users = readUsers();
   const user = findSessionUser(req, users);
   if (!user) return null;
   if (ensureMatchProfile(user)) writeUsers(users);
+  return user;
+};
+const touchPlayerPresence = (req, users) => {
+  const user = findSessionUser(req, users);
+  if (!user) return null;
+  const now = Date.now();
+  playerPresence.set(user.email.toLowerCase(), now);
+  for (const [email, seenAt] of playerPresence) if (seenAt <= now - PLAYER_PRESENCE_TTL) playerPresence.delete(email);
   return user;
 };
 const matchParticipants = (match, users) => ({
@@ -2116,10 +2127,21 @@ app.patch('/api/profile', (req, res) => {
   res.json({ profile: publicProfile(user) });
 });
 
+app.post('/api/presence', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ authenticated: false });
+  const now = Date.now();
+  playerPresence.set(user.email.toLowerCase(), now);
+  for (const [email, seenAt] of playerPresence) if (seenAt <= now - PLAYER_PRESENCE_TTL) playerPresence.delete(email);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, expiresIn: PLAYER_PRESENCE_TTL });
+});
+
 app.get('/api/players', (req, res) => {
   const query = String(req.query.search || '').trim().toLocaleLowerCase();
   if (query.length > 50) return res.status(400).json({ message: 'Search text is too long.' });
   const users = readUsers();
+  touchPlayerPresence(req, users);
   const players = Object.values(users)
     .filter((candidate) => isPublicRankingPlayer(candidate) && String(candidate.gamerTag || '').toLocaleLowerCase().includes(query))
     .sort((a, b) => a.gamerTag.localeCompare(b.gamerTag))
@@ -2133,6 +2155,7 @@ app.get('/api/players', (req, res) => {
 
 app.get('/api/rankings/live', (req, res) => {
   const users = readUsers();
+  touchPlayerPresence(req, users);
   const players = Object.values(users).filter(isPublicRankingPlayer);
   let changed = false;
   for (const player of players) changed = ensureMatchProfile(player) || changed;
@@ -2147,6 +2170,7 @@ app.get('/api/rankings/live', (req, res) => {
 
 app.get('/api/site/dashboard', (req, res) => {
   const users = readUsers();
+  touchPlayerPresence(req, users);
   const signedInUser = findSessionUser(req, users);
   let userRecordsChanged = false;
   const publicPlayers = Object.values(users)
@@ -2404,12 +2428,12 @@ app.put('/api/matches/:id/stream', (req, res) => {
   });
 });
 
-app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeApprovedMatchClip, express.raw({ type: 'video/*', limit: '25mb' }), (req, res) => {
+app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeApprovedMatchClip, express.raw({ type: 'video/*', limit: '100mb' }), (req, res) => {
   const contentType = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (!Buffer.isBuffer(req.body)) return res.status(415).json({ message: 'Upload an MP4 or WebM video file.' });
-  if (!['video/mp4', 'video/webm'].includes(contentType)) return res.status(415).json({ message: 'Use an MP4 or WebM video.' });
+  if (!Buffer.isBuffer(req.body)) return res.status(415).json({ message: 'Upload an MP4, M4V, MOV, or WebM video file.' });
+  if (!['video/mp4', 'video/webm'].includes(contentType)) return res.status(415).json({ message: 'Use an MP4, M4V, MOV, or WebM video.' });
   const contents = req.body;
-  if (!contents.length || contents.length > 25 * 1024 * 1024) return res.status(413).json({ message: 'Match clips must be 25 MB or smaller.' });
+  if (!contents.length || contents.length > 100 * 1024 * 1024) return res.status(413).json({ message: 'Match clips must be 100 MB or smaller.' });
   const isMp4 = contentType === 'video/mp4' && contents.length >= 12 && contents.toString('ascii', 4, 8) === 'ftyp';
   const isWebm = contentType === 'video/webm' && contents.length >= 4 && contents.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
   if (!isMp4 && !isWebm) return res.status(400).json({ message: 'The video contents do not match the selected file type.' });
@@ -2436,7 +2460,7 @@ app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeAp
   }
   res.status(201).json({ ok: true, id, message: 'Your match clip is now available in the Community.' });
 }, (error, req, res, next) => {
-  if (error.type === 'entity.too.large') return res.status(413).json({ message: 'Match clips must be 25 MB or smaller.' });
+  if (error.type === 'entity.too.large') return res.status(413).json({ message: 'Match clips must be 100 MB or smaller.' });
   next(error);
 });
 
@@ -3428,7 +3452,7 @@ app.put('/api/admin/users/:id', requireAdmin, (req, res) => {
   }
   if (awards !== undefined) {
     if (!Array.isArray(awards) || awards.length > 20) return res.status(400).json({ message: 'A player can have up to 20 prizes.' });
-    const allowedTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+    const allowedTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp', 'hat-trick', 'unbeaten', 'centurion', 'iron-wall', 'comeback'];
     const allowedThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
     const allowedEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
     const cleanAwards = [];

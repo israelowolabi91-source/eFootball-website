@@ -119,7 +119,7 @@
                         <option value="">Loading approved matches…</option>
                     </select>
                     <label for="clip-file">Upload a clip <span class="community-field-note">MP4 or WebM · 25 MB max</span></label>
-                    <input id="clip-file" name="video" type="file" accept="video/mp4,video/webm">
+                    <input id="clip-file" name="video" type="file" accept="video/*,.mov,.m4v,.mp4,.webm">
                     <div class="community-form-divider"><span>or share a video link</span></div>
                     <label class="sr-only" for="clip-link">YouTube, Twitch, Kick, TikTok, Instagram, Facebook, or X link</label>
                     <input id="clip-link" name="url" type="url" maxlength="500" placeholder="https://youtu.be/…">
@@ -208,7 +208,7 @@
                     <textarea id="community-post-message" name="message" rows="4" maxlength="1200" placeholder="Share an update, start a conversation, or say when you’re free to play." required></textarea>
                     <div class="community-post-form-bottom">
                         <label class="community-image-picker" for="community-post-image">Add an image <span>JPG, PNG, or WebP · 5 MB max</span></label>
-                        <input id="community-post-image" name="image" type="file" accept="image/png,image/jpeg,image/webp">
+                        <input id="community-post-image" name="image" type="file" accept="image/*">
                         <span class="community-character-count" id="community-post-count" aria-live="polite">0 / 1,200</span>
                     </div>
                     <div class="community-image-preview" id="community-image-preview" hidden></div>

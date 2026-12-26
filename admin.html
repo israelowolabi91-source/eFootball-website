@@ -259,9 +259,9 @@
                                 <span><strong>Preview rankings</strong><small>Check player ratings and divisions</small></span>
                                 <span class="shortcut-arrow" aria-hidden="true">↗</span>
                             </a>
-                            <a class="admin-shortcut" href="cup.html" target="_blank" rel="noopener">
+                            <a class="admin-shortcut" href="tournaments.html#featured-cup-card" target="_blank" rel="noopener">
                                 <span class="shortcut-mark">04</span>
-                                <span><strong>Preview League Cup</strong><small>Review the visitor bracket page</small></span>
+                                <span><strong>Preview League Cup</strong><small>Review the public event and bracket</small></span>
                                 <span class="shortcut-arrow" aria-hidden="true">↗</span>
                             </a>
                         </div>
@@ -469,7 +469,7 @@
                                 </div>
                                 <div class="form-field">
                                     <label for="broadcast-link-url">Target URL
-                                        <input type="text" id="broadcast-link-url" placeholder="e.g. cup.html or #challenges" maxlength="150">
+                                        <input type="text" id="broadcast-link-url" placeholder="e.g. tournaments.html or #challenges" maxlength="150">
                                     </label>
                                 </div>
                             </div>
@@ -536,7 +536,7 @@
                                 <div class="announcement-content">
                                     <span class="announcement-badge">LEAGUE NOTICE</span>
                                     <span class="announcement-text" id="preview-text">Announcement text preview</span>
-                                    <a href="cup.html" class="announcement-link" id="preview-link">Preview link →</a>
+                                    <a href="tournaments.html" class="announcement-link" id="preview-link">Preview link →</a>
                                 </div>
                             </div>
                         </div>
@@ -562,7 +562,7 @@
                     </div>
                     <div class="admin-cup-connection-actions">
                         <button type="button" class="admin-action-btn primary" id="btn-tournaments-open-cup-bracket">Manage Cup bracket <span aria-hidden="true">→</span></button>
-                        <a class="admin-action-btn secondary" href="cup.html" target="_blank" rel="noopener noreferrer">Preview public Cup ↗</a>
+                        <a class="admin-action-btn secondary" href="tournaments.html#featured-cup-card" target="_blank" rel="noopener noreferrer">Preview Tournament Hub ↗</a>
                     </div>
                 </section>
 
@@ -657,7 +657,7 @@
                         <p>Build a single-elimination bracket for the registered roster size. Non-power-of-two fields receive automatic byes, so events can run before the league reaches 16 or 32 players.</p>
                     </div>
                     <div class="admin-quick-actions">
-                        <button type="button" class="admin-action-btn primary" id="btn-save-bracket-live">Publish Bracket to cup.html</button>
+                        <button type="button" class="admin-action-btn primary" id="btn-save-bracket-live">Publish bracket to Tournament Hub</button>
                         <button type="button" class="admin-action-btn secondary" id="btn-reset-bracket-default">Build bracket from roster</button>
                     </div>
                 </div>
@@ -666,11 +666,11 @@
                     <div>
                         <span class="admin-card-kicker">CONNECTED TO THIS TOURNAMENT</span>
                         <h3 id="admin-bracket-cup-title">Loading featured event…</h3>
-                        <p id="admin-bracket-cup-description">The League Cup page displays this event’s registration details and this bracket.</p>
+                        <p id="admin-bracket-cup-description">The public Tournament Hub displays this event’s registration details and published bracket.</p>
                     </div>
                     <div class="admin-cup-context-actions">
                         <button type="button" class="admin-action-btn secondary" id="btn-bracket-manage-cup">Edit tournament details</button>
-                        <a class="admin-action-btn secondary" href="cup.html" target="_blank" rel="noopener noreferrer">View public Cup ↗</a>
+                        <a class="admin-action-btn secondary" href="tournaments.html#featured-cup-card" target="_blank" rel="noopener noreferrer">View Tournament Hub ↗</a>
                     </div>
                 </section>
 
@@ -730,7 +730,7 @@
                     <div class="admin-award-existing" id="edit-user-awards-list"><p>No prizes awarded yet.</p></div>
                     <div class="admin-award-add-grid">
                         <label for="award-title-input">Prize name<input id="award-title-input" type="text" maxlength="32" placeholder="e.g. Season 4 Champion"></label>
-                        <label for="award-type-input">Achievement<select id="award-type-input"><option value="medal">Medal</option><option value="cup">Cup</option><option value="badge">Badge</option><option value="champion">Champion crown</option><option value="runner-up">Runner-up</option><option value="golden-boot">Golden boot</option><option value="playmaker">Playmaker</option><option value="clean-sheet">Clean sheet</option><option value="mvp">Player of the match</option></select></label>
+                        <label for="award-type-input">Achievement<select id="award-type-input"><option value="champion">Season champion</option><option value="runner-up">Runner-up</option><option value="mvp">Player of the match</option><option value="golden-boot">Golden boot</option><option value="playmaker">Playmaker</option><option value="clean-sheet">Clean sheet</option><option value="hat-trick">Hat-trick hero</option><option value="unbeaten">Unbeaten run</option><option value="centurion">100 match veteran</option><option value="iron-wall">Defensive wall</option><option value="comeback">Comeback specialist</option><option value="cup">Cup winner</option><option value="medal">Medal</option><option value="badge">Custom badge</option></select></label>
                         <label for="award-theme-input">Finish<select id="award-theme-input"><option value="gold">Gold</option><option value="ice">Ice</option><option value="violet">Violet</option><option value="crimson">Crimson</option><option value="emerald">Emerald</option><option value="royal">Royal blue</option><option value="neon">Neon lime</option><option value="carbon">Carbon</option></select></label>
                         <label for="award-effect-input">Animation<select id="award-effect-input"><option value="shine">Radiant shine</option><option value="pulse">Power pulse</option><option value="sparkle">Spark glow</option><option value="reveal">Trophy reveal</option></select></label>
                     </div>
@@ -845,12 +845,12 @@
                 <div class="form-row">
                     <div class="form-field">
                         <label for="edit-match-challenger-score">Challenger Final Score
-                            <input type="number" id="edit-match-challenger-score" min="0" max="99" required>
+                            <span class="admin-score-stepper"><button type="button" data-score-target="edit-match-challenger-score" data-score-step="-1" aria-label="Decrease challenger score">−</button><input type="number" id="edit-match-challenger-score" min="0" max="99" required><button type="button" data-score-target="edit-match-challenger-score" data-score-step="1" aria-label="Increase challenger score">+</button></span>
                         </label>
                     </div>
                     <div class="form-field">
                         <label for="edit-match-opponent-score">Opponent Final Score
-                            <input type="number" id="edit-match-opponent-score" min="0" max="99" required>
+                            <span class="admin-score-stepper"><button type="button" data-score-target="edit-match-opponent-score" data-score-step="-1" aria-label="Decrease opponent score">−</button><input type="number" id="edit-match-opponent-score" min="0" max="99" required><button type="button" data-score-target="edit-match-opponent-score" data-score-step="1" aria-label="Increase opponent score">+</button></span>
                         </label>
                     </div>
                 </div>
@@ -1118,7 +1118,7 @@
                 </div>
                 <div class="form-field">
                     <label for="t-entry-link">Entry / Rules Link (optional)
-                        <input type="text" id="t-entry-link" placeholder="e.g. cup.html or #rules" maxlength="200">
+                        <input type="text" id="t-entry-link" placeholder="e.g. tournaments.html#rules" maxlength="200">
                     </label>
                 </div>
                 <div class="form-field">

@@ -22,12 +22,13 @@ const playerPrizeSymbols = {
 	badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈',
 	'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐'
 };
+Object.assign(playerPrizeSymbols, { 'hat-trick': '⚡', unbeaten: '🛡', centurion: '💯', 'iron-wall': '🧱', comeback: '↗' });
 const appendPlayerPrizes = (parent, awards, { compact = true, limit = 3 } = {}) => {
 	if (!Array.isArray(awards) || !awards.length) return null;
 	const rack = document.createElement('span');
 	rack.className = `player-prize-rack${compact ? ' is-compact' : ''}`;
 	rack.setAttribute('aria-label', `${awards.length} player prize${awards.length === 1 ? '' : 's'}`);
-	const types = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+	const types = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp', 'hat-trick', 'unbeaten', 'centurion', 'iron-wall', 'comeback'];
 	const themes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
 	const effects = ['shine', 'pulse', 'sparkle', 'reveal'];
 	awards.slice(0, limit).forEach((award) => {
@@ -2636,6 +2637,11 @@ const renderPlayerDirectory = () => {
 			image.onerror = () => { image.remove(); avatar.textContent = player.gamerTag.slice(0, 1).toLocaleUpperCase(); };
 			avatar.append(image);
 		}
+		if (player.isLive) {
+			const liveDot = makeMatchElement('span', 'player-directory-live-dot', 'LIVE');
+			liveDot.setAttribute('aria-label', `${player.gamerTag} is live on the website`);
+			avatar.append(liveDot);
+		}
 		const tier = makeMatchElement('span', `player-rating-tier ${rating.className}`, rating.label);
 		cardTop.append(avatar, tier);
 		const name = makeMatchElement('h4', 'player-directory-name', player.gamerTag);
@@ -3142,11 +3148,12 @@ const renderMatchCards = (matches) => {
 				const otherScore = match.isChallenger ? match.result.opponentScore : match.result.challengerScore;
 				card.append(makeMatchElement('p', 'challenge-final-score', `Final score: ${ownScore} – ${otherScore}`));
 				const delta = match.isChallenger ? match.result.ratingChanges?.challenger : match.result.ratingChanges?.opponent;
-				if (match.ranked && Number.isFinite(delta)) card.append(makeMatchElement('p', 'challenge-rating-change', `XP change: ${delta > 0 ? '+' : ''}${delta}`));
+				if (match.ranked && Number.isFinite(delta)) card.append(makeMatchElement('p', `challenge-rating-change ${delta < 0 ? 'rating-minus' : 'rating-plus'}`, `XP change: ${delta > 0 ? '+' : ''}${delta} XP`));
 				else if (match.ranked && match.result.farmCapApplied) card.append(makeMatchElement('p', 'challenge-awaiting-note', 'Approved. No XP change was applied because the daily opponent limit was reached.'));
 				else if (!match.ranked) card.append(makeMatchElement('p', 'challenge-awaiting-note', 'Friendly result approved · no XP change.'));
 				const rematch = makeMatchElement('a', 'challenge-primary-button', 'Rematch');
-				rematch.href = 'matches.html#challenges';
+				const rematchPlayer = match.isChallenger ? match.opponent : match.challenger;
+				rematch.href = rematchPlayer?.id ? `matches.html?challengePlayer=${encodeURIComponent(rematchPlayer.id)}#challenges` : 'matches.html#challenges';
 				actions.append(rematch);
 				const shareHighlight = makeMatchElement('a', 'challenge-secondary-button', 'Share highlight in Community');
 				shareHighlight.href = `community.html?match=${encodeURIComponent(match.id)}#match-clips`;
@@ -3230,7 +3237,7 @@ const renderMatchCards = (matches) => {
 			const otherScore = match.isChallenger ? match.result.opponentScore : match.result.challengerScore;
 			card.append(makeMatchElement('p', 'challenge-final-score', `Approved score: ${ownScore} – ${otherScore}`));
 			const delta = match.isChallenger ? match.result.ratingChanges?.challenger : match.result.ratingChanges?.opponent;
-			if (match.ranked && Number.isFinite(delta)) card.append(makeMatchElement('p', 'challenge-rating-change', `Ranked XP change: ${delta > 0 ? '+' : ''}${delta}`));
+			if (match.ranked && Number.isFinite(delta)) card.append(makeMatchElement('p', `challenge-rating-change ${delta < 0 ? 'rating-minus' : 'rating-plus'}`, `Ranked XP change: ${delta > 0 ? '+' : ''}${delta} XP`));
 			else if (match.ranked && match.result.farmCapApplied) {
 				card.append(makeMatchElement('p', 'challenge-awaiting-note', 'This approved result did not change XP because the daily limit for this opponent was reached.'));
 			} else if (!match.ranked) {
@@ -3615,6 +3622,13 @@ if (challengeForm) {
 	}
 	matchMessage(challengeStatusMessage, error.message, true);
 }); }
+if (challengeForm) window.setInterval(async () => {
+	try {
+		const response = await matchApi('/api/players');
+		directoryPlayers = response.players.filter((player) => !currentUserId || player.id !== currentUserId);
+		renderPlayerDirectory();
+	} catch { /* Keep the last directory snapshot while the site is offline. */ }
+}, 60000);
 if (document.querySelector('#public-stream-list')) loadPublicStreams();
 
 document.querySelector('#live-streams-retry')?.addEventListener('click', loadPublicStreams);
@@ -4249,7 +4263,7 @@ if (homeDashboardStatus) {
 					summary.append(makeNode('small', '', formatDate(match.approvedAt)));
 					row.append(summary);
 					if (match.ratingChange !== null && match.ratingChange !== undefined) {
-						row.append(makeNode('span', 'result-rating', `${match.ratingChange > 0 ? '+' : ''}${match.ratingChange} XP`));
+						row.append(makeNode('span', `result-rating ${match.ratingChange < 0 ? 'rating-minus' : 'rating-plus'}`, `${match.ratingChange > 0 ? '+' : ''}${match.ratingChange} XP`));
 					}
 					container.append(row);
 				});
@@ -4423,6 +4437,21 @@ const updateConnectivityStatus = (isOnline) => {
 };
 window.addEventListener('offline', () => updateConnectivityStatus(false));
 window.addEventListener('online', () => updateConnectivityStatus(true));
+
+// Keep a short-lived presence signal for verified players who are actively browsing.
+(() => {
+	let presenceUnavailable = false;
+	const pingPresence = async () => {
+		if (presenceUnavailable || document.visibilityState !== 'visible') return;
+		try {
+			const response = await fetch('/api/presence', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+			if (response.status === 401) presenceUnavailable = true;
+		} catch { /* Presence is optional while offline. */ }
+	};
+	pingPresence();
+	window.setInterval(pingPresence, 45000);
+	document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pingPresence(); });
+})();
 if (!navigator.onLine) updateConnectivityStatus(false);
 
 const cupPage = document.querySelector('.cup-page');

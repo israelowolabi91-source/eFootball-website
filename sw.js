@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tim-league-shell-v64';
+const CACHE_NAME = 'tim-league-shell-v65';
 const APP_SHELL = [
   './offline.html',
   './match-access.html',

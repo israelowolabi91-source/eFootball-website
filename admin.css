@@ -872,3 +872,6 @@
 .admin-member-competition-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 @media (max-width: 900px) { .admin-member-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 540px) { .admin-member-competitions-heading, .admin-member-competition-top { flex-direction: column; } .admin-member-edit-grid { grid-template-columns: 1fr; } .admin-member-wide { grid-column: auto; } }
+.admin-score-stepper { display: inline-grid; grid-template-columns: 34px minmax(50px,1fr) 34px; align-items: stretch; gap: 5px; margin-top: 5px; }
+.admin-score-stepper button { min-height: 38px; border: 1px solid rgba(227,189,113,.26); border-radius: 8px; background: rgba(227,189,113,.08); color: #e6c679; font: inherit; font-weight: 900; cursor: pointer; }
+.admin-score-stepper input { width: 100%; text-align: center; }

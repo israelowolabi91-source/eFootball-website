@@ -86,6 +86,54 @@ const clanStatusFeed = document.querySelector('#community-status-feed');
 let currentCommunityUser = null;
 let renderedChatIds = '';
 let postImagePreviewUrl = null;
+let preparedPostImageData = null;
+
+const prepareCommunityImage = async (file) => {
+	let blob = file;
+	if (/\.hei[cf]$/i.test(file.name || '') || /image\/(heic|heif)/i.test(file.type || '')) {
+		if (!window.heic2any) {
+			await new Promise((resolve, reject) => {
+				const loader = document.createElement('script');
+				loader.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+				loader.onload = resolve;
+				loader.onerror = () => reject(new Error('This HEIC photo could not be opened. Save it as JPG and try again.'));
+				document.head.append(loader);
+			});
+		}
+		const converted = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+		blob = Array.isArray(converted) ? converted[0] : converted;
+	}
+	let bitmap;
+	if (window.createImageBitmap) {
+		try { bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+		catch { try { bitmap = await createImageBitmap(blob); } catch { /* Use the image element fallback below. */ } }
+	}
+	if (!bitmap) {
+		const objectUrl = URL.createObjectURL(blob);
+		const image = new Image();
+		try {
+			await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('This browser could not open the selected photo format.')); image.src = objectUrl; });
+			bitmap = { width: image.naturalWidth, height: image.naturalHeight, image, close: () => URL.revokeObjectURL(objectUrl) };
+		} catch (error) { URL.revokeObjectURL(objectUrl); throw error; }
+	}
+	try {
+		const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+		canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+		const context = canvas.getContext('2d', { alpha: false });
+		if (!context) throw new Error('This browser could not prepare the image.');
+		context.drawImage(bitmap.image || bitmap, 0, 0, canvas.width, canvas.height);
+		const optimized = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error('This image could not be converted.')), 'image/jpeg', 0.84));
+		if (optimized.size > 5 * 1024 * 1024) throw new Error('This image is still too large after optimization. Choose a smaller image.');
+		return await new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result);
+			reader.onerror = () => reject(new Error('The optimized image could not be read.'));
+			reader.readAsDataURL(optimized);
+		});
+	} finally { bitmap.close?.(); }
+};
 let communityPostPage = 1;
 let communityPostHasMore = false;
 let communityPostLoading = false;
@@ -262,10 +310,18 @@ const renderCommunityClips = (clips) => {
 			video.playsInline = true;
 			video.src = clip.videoUrl;
 			video.setAttribute('aria-label', `Match clip: ${title}`);
+			video.addEventListener('error', () => {
+				const fallback = communityNode('a', 'community-video-fallback', 'Video unavailable · open the clip');
+				fallback.href = clip.videoUrl;
+				fallback.target = '_blank';
+				fallback.rel = 'noopener noreferrer';
+				video.replaceWith(fallback);
+			}, { once: true });
 			card.append(video);
 		} else {
 			const link = communityNode('a', 'community-external-clip', '▶');
 			link.href = clip.externalUrl;
+			try { link.textContent = `Watch on ${new URL(clip.externalUrl).hostname.replace(/^www\./, '')}`; } catch { link.textContent = 'Open match highlight'; }
 			link.target = '_blank';
 			link.rel = 'noopener noreferrer';
 			link.setAttribute('aria-label', `Open match clip: ${title}`);
@@ -444,9 +500,13 @@ const renderCommunityPosts = (posts, append = false) => {
 		}
 		if (post.imageUrl) {
 			const image = communityNode('img', 'community-post-image');
-			image.src = post.imageUrl;
+			image.src = `${post.imageUrl}${post.imageUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(post.createdAt || post.id)}`;
 			image.alt = `Image shared by ${post.author.gamerTag || 'a community member'}`;
 			image.loading = 'lazy';
+			image.addEventListener('error', () => {
+				image.alt = 'This community image could not be loaded. Refresh the page to try again.';
+				image.classList.add('is-unavailable');
+			}, { once: true });
 			card.append(image);
 		}
 		const actions = communityNode('div', 'community-post-actions');
@@ -884,9 +944,11 @@ clipForm.addEventListener('submit', async (event) => {
 	const url = clipLinkInput.value.trim();
 	const matchId = clipMatchSelect.value;
 	if (!matchId) return communityStatus(clipStatus, 'Choose one of your approved matches first.', true);
-	if (Boolean(file) === Boolean(url)) return communityStatus(clipStatus, 'Choose either an MP4/WebM file or a video link.', true);
-	if (file && file.size > 25 * 1024 * 1024) return communityStatus(clipStatus, 'Match clips must be 25 MB or smaller.', true);
-	if (file && !['video/mp4', 'video/webm'].includes(file.type)) return communityStatus(clipStatus, 'Choose an MP4 or WebM video file.', true);
+	if (Boolean(file) === Boolean(url)) return communityStatus(clipStatus, 'Choose one video file or a video link.', true);
+	if (file && file.size > 100 * 1024 * 1024) return communityStatus(clipStatus, 'Match clips must be 100 MB or smaller.', true);
+	const extension = file?.name.split('.').pop().toLowerCase();
+	const videoType = file?.type === 'video/webm' || extension === 'webm' ? 'video/webm' : ['mp4', 'm4v', 'mov'].includes(extension) || ['video/mp4', 'video/quicktime', 'video/x-m4v'].includes(file?.type) ? 'video/mp4' : null;
+	if (file && !videoType) return communityStatus(clipStatus, 'Choose an MP4, M4V, MOV, or WebM video.', true);
 
 	const submit = clipForm.querySelector('button[type="submit"]');
 	submit.disabled = true;
@@ -895,7 +957,7 @@ clipForm.addEventListener('submit', async (event) => {
 		if (file) {
 			await communityRequest(`/api/matches/${encodeURIComponent(matchId)}/community-clips`, {
 				method: 'POST',
-				headers: { 'Content-Type': file.type },
+				headers: { 'Content-Type': videoType },
 				body: file
 			});
 		} else {
@@ -935,24 +997,34 @@ postSortSelect.addEventListener('change', refreshCommunityPostFilters);
 postLoadMore.addEventListener('click', loadMoreCommunityPosts);
 
 postImageInput.addEventListener('change', () => {
+	preparedPostImageData = null;
 	if (postImagePreviewUrl) URL.revokeObjectURL(postImagePreviewUrl);
 	postImagePreviewUrl = null;
 	postImagePreview.replaceChildren();
 	postImagePreview.hidden = true;
 	const file = postImageInput.files?.[0];
 	if (!file) return;
-	if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+	if (file.size > 100 * 1024 * 1024) {
 		postImageInput.value = '';
-		communityStatus(postStatus, 'Choose a JPG, PNG, or WebP image no larger than 5 MB.', true);
-		communityToast('Choose a JPG, PNG, or WebP image no larger than 5 MB.', true);
+		communityStatus(postStatus, 'Choose an image smaller than 100 MB.', true);
 		return;
 	}
 	const image = communityNode('img');
-	postImagePreviewUrl = URL.createObjectURL(file);
-	image.src = postImagePreviewUrl;
 	image.alt = 'Selected community image preview';
-	postImagePreview.append(image);
 	postImagePreview.hidden = false;
+	postImagePreview.append(image);
+	communityStatus(postStatus, 'Optimizing image for upload…');
+	prepareCommunityImage(file).then((dataUrl) => {
+		if (postImageInput.files?.[0] !== file) return;
+		preparedPostImageData = dataUrl;
+		image.src = dataUrl;
+		communityStatus(postStatus, 'Image ready to publish.');
+	}).catch((error) => {
+		postImageInput.value = '';
+		preparedPostImageData = null;
+		postImagePreview.hidden = true;
+		communityStatus(postStatus, error.message || 'This image could not be prepared.', true);
+	});
 });
 
 postForm.addEventListener('submit', async (event) => {
@@ -976,14 +1048,7 @@ postForm.addEventListener('submit', async (event) => {
 	communityStatus(postStatus, 'Publishing your post…');
 	try {
 		let imageDataUrl = null;
-		if (imageFile) {
-			imageDataUrl = await new Promise((resolve, reject) => {
-				const reader = new FileReader();
-				reader.addEventListener('load', () => resolve(reader.result));
-				reader.addEventListener('error', () => reject(new Error('The selected image could not be read.')));
-				reader.readAsDataURL(imageFile);
-			});
-		}
+		if (imageFile) imageDataUrl = preparedPostImageData || await prepareCommunityImage(imageFile);
 		await communityRequest('/api/community/posts', {
 			method: 'POST',
 			body: JSON.stringify({
@@ -994,6 +1059,7 @@ postForm.addEventListener('submit', async (event) => {
 			})
 		});
 		postForm.reset();
+		preparedPostImageData = null;
 		postCount.textContent = '0 / 1,200';
 		if (postImagePreviewUrl) URL.revokeObjectURL(postImagePreviewUrl);
 		postImagePreviewUrl = null;

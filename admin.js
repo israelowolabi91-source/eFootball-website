@@ -23,6 +23,15 @@
         "'": '&#39;'
     })[character]);
 
+    document.addEventListener('click', (event) => {
+        const control = event.target.closest('[data-score-target][data-score-step]');
+        if (!control) return;
+        const input = document.getElementById(control.dataset.scoreTarget);
+        if (!input) return;
+        input.value = String(Math.max(Number(input.min || 0), Math.min(Number(input.max || 99), Number(input.value || 0) + Number(control.dataset.scoreStep))));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
     // Show toast message
     const showToast = (message, type = 'success') => {
         if (!toastContainer) return;
@@ -413,7 +422,10 @@
             if (tab.dataset.tab === 'feedback') loadProfileFeedback();
             if (tab.dataset.tab === 'broadcast') loadBroadcastContent();
             if (tab.dataset.tab === 'tournaments') loadTournaments();
-            if (tab.dataset.tab === 'clubs') loadClubs();
+            if (tab.dataset.tab === 'clubs') {
+                loadClubs();
+                loadAdminClans();
+            }
             if (tab.dataset.tab === 'seasons') loadSeasons();
             if (tab.dataset.tab === 'bracket') loadBracket();
         });
@@ -545,10 +557,11 @@
 
     // Edit User Modal
     const modalEditUser = document.getElementById('modal-edit-user');
-    const awardTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp'];
+    const awardTypes = ['badge', 'cup', 'medal', 'champion', 'runner-up', 'golden-boot', 'playmaker', 'clean-sheet', 'mvp', 'hat-trick', 'unbeaten', 'centurion', 'iron-wall', 'comeback'];
     const awardThemes = ['gold', 'ice', 'violet', 'crimson', 'emerald', 'royal', 'neon', 'carbon'];
     const awardEffects = ['shine', 'pulse', 'sparkle', 'reveal'];
-    const awardIcons = { badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈', 'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐' };
+    const awardIcons = { badge: '✦', cup: '🏆', medal: '🏅', champion: '👑', 'runner-up': '🥈', 'golden-boot': '⚽', playmaker: '🎯', 'clean-sheet': '🧤', mvp: '⭐', 'hat-trick': '⚡', unbeaten: '🛡', centurion: '💯', 'iron-wall': '🧱', comeback: '↗' };
+    Object.assign(awardIcons, { 'hat-trick': '⚡', unbeaten: '🛡', centurion: '💯', 'iron-wall': '🧱', comeback: '↗' });
     const renderAwardPreview = () => {
         const preview = document.getElementById('admin-award-preview');
         if (!preview) return;
@@ -1370,8 +1383,8 @@
             bracketDescription.textContent = !cup
                 ? description
                 : cup.published === false
-                ? 'This event is still a draft. Publish it from Tournaments & Events before players can see its registration details on cup.html.'
-                : 'This event’s registration details appear on cup.html. Its official bracket is published below.';
+                ? 'This event is still a draft. Publish it from Tournaments & Events before players can see its registration details.'
+                : 'This event’s registration details and official bracket appear on the public Tournament Hub.';
         }
         const seedButton = document.getElementById('btn-reset-bracket-default');
         if (seedButton) seedButton.disabled = !cup;
@@ -1418,7 +1431,7 @@
                     <label class="admin-member-wide">Message to organizer<textarea name="adminNote" maxlength="500" rows="2">${escapeHtml(event.adminNote)}</textarea></label>
                     <label>Approval<select name="reviewStatus">${['pending','approved','paused','rejected'].map((status) => `<option value="${status}" ${event.reviewStatus === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
                 </div>
-                <div class="admin-member-competition-actions"><button class="admin-action-btn primary" type="submit">Save edits &amp; status</button></div>
+                <div class="admin-member-competition-actions">${event.reviewStatus === 'pending' ? '<button class="admin-action-btn primary" type="submit" name="quickStatus" value="approved">Approve &amp; publish</button>' : ''}<button class="admin-action-btn secondary" type="submit" name="quickStatus" value="paused">Pause event</button><button class="admin-action-btn secondary" type="submit">Save edits</button></div>
             </form>`;
         }).join('');
     };
@@ -1436,10 +1449,13 @@
         const form = event.target.closest('[data-member-competition-id]');
         if (!form) return;
         event.preventDefault();
+        const submitter = event.submitter;
         const payload = Object.fromEntries(new FormData(form));
+        if (submitter?.name === 'quickStatus') payload.reviewStatus = submitter.value;
+        delete payload.quickStatus;
         payload.playerLimit = Number(payload.playerLimit);
         payload.settings = { legs: Number(payload.legs), groupCount: Number(payload.groupCount), qualifiers: Number(payload.qualifiers), matchLength: Number(payload.matchLength), pointsWin: Number(payload.pointsWin), pointsDraw: Number(payload.pointsDraw), pointsLoss: Number(payload.pointsLoss), tieBreakers: payload.tieBreakers };
-        const button = form.querySelector('[type="submit"]');
+        const button = submitter || form.querySelector('[type="submit"]');
         button.disabled = true;
         try {
             const result = await adminFetch(`/api/admin/member-tournaments/${encodeURIComponent(form.dataset.memberCompetitionId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -1760,7 +1776,7 @@
                     <label class="admin-member-wide">About<textarea name="about" maxlength="250" rows="2">${escapeHtml(clan.about)}</textarea></label>
                     <label class="admin-member-wide">Message to organizer<textarea name="adminNote" maxlength="500" rows="2">${escapeHtml(clan.adminNote)}</textarea></label>
                 </div>
-                <div class="admin-member-competition-actions"><button class="admin-action-btn primary" type="submit">Save clan</button></div>
+                <div class="admin-member-competition-actions">${clan.reviewStatus === 'pending' ? '<button class="admin-action-btn primary" type="submit" name="quickStatus" value="approved">Approve clan</button>' : ''}<button class="admin-action-btn secondary" type="submit" name="quickStatus" value="paused">Pause</button><button class="admin-action-btn secondary" type="submit">Save changes</button></div>
             </form>`).join('') : '<p class="table-loading">No clans have been submitted yet.</p>';
         } catch (error) { adminClansList.innerHTML = `<p class="table-error">Clans could not load: ${escapeHtml(error.message)}</p>`; }
     };
@@ -1768,8 +1784,11 @@
         const form = event.target.closest('[data-admin-clan-id]');
         if (!form) return;
         event.preventDefault();
+        const submitter = event.submitter;
         const payload = Object.fromEntries(new FormData(form));
-        const button = form.querySelector('[type="submit"]');
+        if (submitter?.name === 'quickStatus') payload.reviewStatus = submitter.value;
+        delete payload.quickStatus;
+        const button = submitter || form.querySelector('[type="submit"]');
         button.disabled = true;
         try {
             const result = await adminFetch(`/api/admin/clans/${encodeURIComponent(form.dataset.adminClanId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -1778,6 +1797,7 @@
         } catch (error) { showToast(error.message || 'Clan could not be updated.', 'error'); button.disabled = false; }
     });
     document.getElementById('admin-clans-refresh')?.addEventListener('click', loadAdminClans);
+    if (new URLSearchParams(window.location.hash.slice(1)).get('tab') === 'clubs' || window.location.hash === '#clubs') loadAdminClans();
 
     // Club standings are derived from verified player profiles.
     const loadClubs = async () => {
@@ -2011,7 +2031,7 @@
                 method: 'PUT',
                 body: JSON.stringify(cachedContent.bracket)
             });
-            showToast('Knockout Bracket published live to cup.html!');
+            showToast('Knockout bracket published live to the Tournament Hub.');
         } catch (err) {
             alert(`Error: ${err.message}`);
         }
