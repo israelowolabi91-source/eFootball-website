@@ -2031,7 +2031,7 @@
                 method: 'PUT',
                 body: JSON.stringify(cachedContent.bracket)
             });
-            showToast('Knockout bracket published live to the Tournament Hub.');
+            showToast('Bracket results saved and published to the Tournament Hub.');
         } catch (err) {
             alert(`Error: ${err.message}`);
         }

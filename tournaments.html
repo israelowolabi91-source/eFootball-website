@@ -8,10 +8,10 @@
     <title>Tournament Hub | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="style.css?v=65">
     <link rel="stylesheet" href="cinematic.css?v=1">
     <script src="site-config.js"></script>
-    <script src="script.js?v=64" defer></script>
+    <script src="script.js?v=65" defer></script>
     <script src="cinematic.js?v=1" defer></script>
     <style>
         /* ─── Tournaments Hub Custom Styles ─── */
@@ -823,7 +823,7 @@
         </section>
 
         <section class="public-cup-hub" id="public-cup-section" aria-labelledby="public-cup-title" hidden>
-            <div class="public-cup-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> Featured knockout event</p><h2 id="public-cup-title">League Cup bracket</h2><p id="public-cup-status" class="rank-data-note" role="status" aria-live="polite"></p></div><span class="public-cup-format">SINGLE ELIMINATION</span></div>
+            <div class="public-cup-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> Official tournament results</p><h2 id="public-cup-title">League Cup bracket</h2><p id="public-cup-status" class="rank-data-note" role="status" aria-live="polite"></p></div><div class="public-cup-heading-actions"><span class="public-cup-format">SINGLE ELIMINATION</span><a class="public-cup-report-link" href="matches.html#challenges">Submit a match result <span aria-hidden="true">↗</span></a></div></div>
             <div class="public-cup-rounds" id="public-cup-bracket" aria-live="polite"></div>
         </section>
 
@@ -1194,6 +1194,7 @@
         const retryButton = document.getElementById('tournament-retry');
         const featuredCupCard = document.getElementById('featured-cup-card');
         const publicCupSection = document.getElementById('public-cup-section');
+        let publicBracketPublished = false;
         const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
         })[character]);
@@ -1271,9 +1272,11 @@
             const event = data.event;
             const bracket = data.bracket;
             if (!event || !bracket || !Array.isArray(bracket.rounds) || !bracket.rounds.length) {
+                publicBracketPublished = false;
                 publicCupSection.hidden = true;
                 return;
             }
+            publicBracketPublished = true;
             document.getElementById('public-cup-title').textContent = event.title || 'League Cup bracket';
             const status = document.getElementById('public-cup-status');
             status.textContent = bracket.champion ? `Champion: ${bracket.champion}` : `${bracket.entrantCount || 'Registered'} entrants · results updated by league administrators`;
@@ -1408,6 +1411,7 @@
                         <button type="button" class="tourn-detail-btn" data-open-tid="${escapeHtml(t.id)}">
                             Enter Event →
                         </button>
+                        ${t.featuredCup === true && publicBracketPublished ? '<a class="tourn-detail-btn tourn-results-link" href="#public-cup-section">View bracket &amp; results <span aria-hidden="true">↗</span></a>' : ''}
                         <a class="tourn-whatsapp-share" data-share-event href="${escapeHtml(whatsAppInviteUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Invite friends to ${escapeHtml(t.title)} on WhatsApp"><span aria-hidden="true">◉</span> Invite on WhatsApp</a>
                     </div>
                 </article>
@@ -1554,7 +1558,7 @@
 
         // Grid delegation (clicking card or enter button opens modal)
         grid.addEventListener('click', (e) => {
-            if (e.target.closest('[data-share-event]')) return;
+            if (e.target.closest('[data-share-event], .tourn-results-link')) return;
             const checkInBtn = e.target.closest('[data-check-in]');
             if (checkInBtn) {
                 handleCheckIn(checkInBtn);

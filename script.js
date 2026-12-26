@@ -6,8 +6,7 @@ const appNavigationLabels = [
 	{ full: 'Rankings', short: 'Rankings' },
 	{ full: 'How to play', short: 'Play' },
 	{ full: 'Matches', short: 'Matches' },
-	{ full: 'Community', short: 'Social' },
-	{ full: 'League Cup', short: 'Cup' }
+	{ full: 'Community', short: 'Social' }
 ];
 if (document.body.classList.contains('app-page')) {
 	navigation?.querySelectorAll('ul > li:not(.nav-auth-item) > a').forEach((link, index) => {

@@ -68,8 +68,8 @@
 
   <g class="kicki-head">
     <!-- rounded, sunlit lion mane -->
-    <path d="m120 8 15 15 21-5 8 20 21 8-3 21 15 16-12 18 5 21-20 10-5 21-22 1-13 18-20-10-20 10-13-18-22-1-5-21-20-10 5-21-12-18 15-16-3-21 21-8 8-20 21 5 15-15 18 11Z" fill="url(#mane)" stroke="#9D641F" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M92 28c10-8 24-12 37-9m30 24c9 9 14 21 14 34m-18 54c-8 12-20 20-34 23m-45-28c-8-10-12-22-11-35" stroke="#FFE69A" stroke-width="3" stroke-linecap="round" opacity=".58"/>
+    <circle cx="120" cy="88" r="79" fill="url(#mane)" stroke="#9D641F" stroke-width="3"/>
+    <path d="M78 43c12-14 29-22 47-23m43 27c9 11 14 25 14 39m-22 52c-12 12-27 19-43 20m-47-32c-9-12-14-27-13-42" stroke="#FFE69A" stroke-width="3" stroke-linecap="round" opacity=".58"/>
 
     <!-- ears -->
     <path d="M73 58c-13-17-31-14-33 2-2 15 11 24 29 21m98-23c13-17 31-14 33 2 2 15-11 24-29 21" fill="#C98732" stroke="#85521E" stroke-width="3" stroke-linecap="round"/>

@@ -10754,8 +10754,8 @@ body {
 	padding: 30px 18px 24px;
 	border-right: 1px solid rgba(190, 211, 239, 0.1);
 	background:
-		radial-gradient(ellipse at 50% 67%, rgba(244, 183, 47, 0.16), transparent 42%),
-		linear-gradient(165deg, rgba(24, 57, 94, 0.72), rgba(10, 28, 51, 0.32));
+		radial-gradient(ellipse at 50% 59%, rgba(244, 183, 47, 0.2), transparent 43%),
+		linear-gradient(165deg, rgba(24, 57, 94, 0.8), rgba(10, 28, 51, 0.42));
 }
 
 .onboarding-mascot {
@@ -10763,8 +10763,8 @@ body {
 	z-index: 1;
 	display: grid;
 	place-items: center;
-	width: min(100%, 235px);
-	height: 285px;
+	width: min(100%, 250px);
+	height: 300px;
 	padding: 0;
 	border: 0;
 	border-radius: 22px;
@@ -14516,7 +14516,7 @@ body {
 
 	.app-page .navigation ul {
 		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		gap: 3px;
 		width: min(100%, 620px);
 		margin: 0 auto;
@@ -15491,12 +15491,27 @@ body.app-page {
 .tournaments-page .tournament-section-heading h2 { letter-spacing: -.045em; }
 .tournaments-page .tourn-controls-bar { position: sticky; top: 78px; z-index: 10; padding: 10px; border: 1px solid rgba(180,204,232,.14); border-radius: 15px; background: rgba(7,19,32,.92); box-shadow: 0 12px 30px rgba(0,0,0,.2); backdrop-filter: blur(16px); }
 .tournaments-page .tourn-grid { gap: 14px; }
-.tournaments-page .tourn-card { border-color: rgba(180,204,232,.14); border-radius: 17px; background: linear-gradient(150deg,rgba(16,36,55,.98),rgba(8,20,33,.98)); transition: transform .2s ease,border-color .2s ease,box-shadow .2s ease; }
+.tournaments-page .tourn-card { min-width: 0; padding: 20px; gap: 14px; border-color: rgba(180,204,232,.14); border-radius: 20px; background: radial-gradient(ellipse at 100% 0,rgba(77,136,186,.13),transparent 38%),linear-gradient(150deg,rgba(16,36,55,.98),rgba(8,20,33,.98)); box-shadow: inset 0 1px rgba(255,255,255,.035); transition: transform .2s ease,border-color .2s ease,box-shadow .2s ease; }
 .tournaments-page .tourn-card:hover { transform: translateY(-3px); border-color: rgba(227,189,113,.42); box-shadow: 0 18px 40px rgba(0,0,0,.22); }
+.tournaments-page .tourn-card-top { align-items: center; }
+.tournaments-page .tourn-badge-pill { padding: 5px 9px; border-radius: 8px; letter-spacing: .09em; }
+.tournaments-page .tourn-title-wrap h3 { margin-bottom: 7px; font-size: clamp(1.15rem,2vw,1.4rem); letter-spacing: -.035em; }
+.tournaments-page .tourn-desc { min-height: 3.8em; color: #afc0d2; line-height: 1.65; }
+.tournaments-page .tourn-specs-list { gap: 12px; padding: 14px; border: 1px solid rgba(180,204,232,.08); border-radius: 13px; background: rgba(3,12,22,.4); }
+.tournaments-page .tourn-specs-list > div { min-width: 0; line-height: 1.45; }
+.tournaments-page .tourn-specs-list strong { overflow-wrap: anywhere; font-size: .76rem; }
+.tournaments-page .tourn-card-footer { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: 9px; padding-top: 14px; }
+.tournaments-page .tourn-card-footer > * { min-width: 0; justify-content: center; text-align: center; }
+.tournaments-page .tourn-card-footer .tourn-whatsapp-share { grid-column: 1 / -1; min-height: 34px; }
+.tournaments-page .tourn-reg-btn,.tournaments-page .tourn-detail-btn { min-height: 42px; padding: 8px 10px; border-radius: 10px; font-size: .72rem; }
+.tournaments-page .tourn-detail-btn { display: inline-flex; align-items: center; }
 .tournaments-page .tournament-faq { margin-top: 38px; }
 .public-cup-hub { margin: 28px 0 42px; padding: clamp(18px,3vw,30px); overflow: hidden; border: 1px solid rgba(227,189,113,.24); border-radius: 22px; background: radial-gradient(ellipse at 100% 0,rgba(227,189,113,.1),transparent 38%),linear-gradient(145deg,#0e2235,#081625); }
 .public-cup-hub[hidden] { display: none; }
 .public-cup-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.public-cup-heading-actions { display: grid; justify-items: end; gap: 10px; }
+.public-cup-report-link { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px; border: 1px solid rgba(227,189,113,.35); border-radius: 11px; background: rgba(227,189,113,.1); color: #f1d58e; font-size: .72rem; font-weight: 800; text-decoration: none; }
+.public-cup-report-link:hover,.public-cup-report-link:focus-visible { border-color: rgba(227,189,113,.7); background: rgba(227,189,113,.17); }
 .public-cup-heading h2 { margin: 6px 0; color: #f2f6fb; font-size: clamp(1.5rem,3vw,2.3rem); letter-spacing: -.05em; }
 .public-cup-heading .rank-data-note { margin: 0; }
 .public-cup-format { padding: 7px 10px; border: 1px solid rgba(227,189,113,.25); border-radius: 99px; color: #e4c77f; font-size: .6rem; font-weight: 900; letter-spacing: .1em; }
@@ -15508,6 +15523,12 @@ body.app-page {
 .public-cup-match b { color: #e6c679; font-size: .5rem; letter-spacing: .08em; }
 .public-cup-vs { color: #72869c; font-size: .55rem; font-weight: 850; }
 .public-cup-match small { color: #9bb2c9; font-size: .6rem; }
+@media (max-width: 600px) {
+	.public-cup-heading { align-items: flex-start; flex-direction: column; }
+	.public-cup-heading-actions { width: 100%; justify-items: start; }
+	.public-cup-report-link { width: 100%; justify-content: center; }
+	.public-cup-rounds { grid-auto-columns: minmax(230px,82vw); }
+}
 @media (max-width: 760px) {
 	.tournaments-page .tournament-shell { width: min(100% - 28px,1180px); }
 	.tournaments-page .tournament-hero { min-height: 0; padding: 26px 20px; border-radius: 20px; }
@@ -15521,10 +15542,16 @@ body.app-page {
 /* Premium compact app navigation. */
 @media (max-width: 700px) {
 	.app-page .navigation { border-top: 1px solid rgba(213,226,246,.14); background: linear-gradient(180deg,rgba(9,23,38,.96),rgba(4,13,24,.985)); box-shadow: 0 -14px 36px rgba(0,0,0,.32); backdrop-filter: blur(20px); }
-	.app-page .navigation ul { width: min(100%,680px); margin-inline: auto; }
-	.app-page .navigation a { min-height: 57px; gap: 3px; border-radius: 12px; color: #9aacc0; font-size: .61rem; font-weight: 720; }
+	.app-page .navigation ul { width: min(100%,680px); margin-inline: auto; grid-template-columns: repeat(6,minmax(0,1fr)); }
+	.app-page .navigation a { min-height: 57px; gap: 3px; border-radius: 12px; color: #9aacc0; font-size: 0; font-weight: 720; white-space: nowrap; }
+	.app-page .navigation a::after { font-size: clamp(.53rem,2.25vw,.64rem); }
 	.app-page .navigation a::before { width: 27px; height: 25px; border: 1px solid transparent; border-radius: 9px; font-size: 1.1rem; }
 	.app-page .navigation a.active { background: transparent; color: #f3d28b; }
 	.app-page .navigation a.active::before { border-color: rgba(227,189,113,.28); background: linear-gradient(145deg,rgba(227,189,113,.17),rgba(227,189,113,.06)); box-shadow: 0 5px 18px rgba(201,160,79,.13); }
+}
+
+@media (max-width: 760px) {
+	.app-page .navigation a { overflow: hidden; font-size: 0; }
+	.app-page .navigation a::after { max-width: 100%; overflow: hidden; font-size: clamp(.53rem,2.25vw,.64rem); text-overflow: ellipsis; }
 }
 
