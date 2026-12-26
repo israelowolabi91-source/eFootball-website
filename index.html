@@ -45,9 +45,11 @@
     
     <!-- Main assets -->
     <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="cinematic.css?v=1">
     <link rel="stylesheet" href="member-experience.css?v=8">
     <script src="site-config.js"></script>
     <script src="script.js?v=64" defer></script>
+    <script src="cinematic.js?v=1" defer></script>
 
     <!-- Website structured data -->
     <script type="application/ld+json">
@@ -90,7 +92,6 @@
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
                     <li><a href="community.html">Community</a></li>
-                    <li><a href="cup.html">League Cup</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
                     <li class="nav-auth-item"><a href="signup.html">Create account</a></li>
                 </ul>
@@ -157,10 +158,43 @@
             </div>
             <div class="quick-actions" id="quick-actions" aria-label="Quick actions">
                 <a href="matches.html"><span>⚔️</span> Match Centre</a>
-                <a href="cup.html"><span>👑</span> League Cup</a>
+                <a href="tournaments.html#organize-tournament"><span>🏆</span> Organize Tournament</a>
                 <a href="tournaments.html"><span>🏆</span> Tournaments</a>
                 <a href="rankings.html"><span>📊</span> Rankings</a>
                 <a href="play.html"><span>⚽</span> Tactics Lab</a>
+            </div>
+        </section>
+
+        <section class="competition-paths" aria-labelledby="competition-paths-title">
+            <div class="competition-paths-heading">
+                <div>
+                    <p class="eyebrow"><span class="eyebrow-line"></span> Your competition, your call</p>
+                    <h2 id="competition-paths-title">Pick how you want to play.</h2>
+                </div>
+                <p>Take a place in the calendar, run a season with friends, or meet a rival in Match Centre.</p>
+            </div>
+            <div class="competition-path-grid">
+                <a class="competition-path-card" href="tournaments.html#tournament-grid-section">
+                    <span class="competition-path-index">01 / ENTER</span>
+                    <span class="competition-path-icon" aria-hidden="true">↗</span>
+                    <h3>Find your event.</h3>
+                    <p>Check the format, entry status, platform, and schedule before you sign up.</p>
+                    <span class="competition-path-link">Browse published events <span aria-hidden="true">→</span></span>
+                </a>
+                <a class="competition-path-card" href="tournaments.html#organize-tournament">
+                    <span class="competition-path-index">02 / ORGANIZE</span>
+                    <span class="competition-path-icon" aria-hidden="true">◎</span>
+                    <h3>Build your own.</h3>
+                    <p>Set up a knockout, groups and playoffs, round robin, or Swiss competition.</p>
+                    <span class="competition-path-link">Create a tournament <span aria-hidden="true">→</span></span>
+                </a>
+                <a class="competition-path-card" href="matches.html#player-directory">
+                    <span class="competition-path-index">03 / CHALLENGE</span>
+                    <span class="competition-path-icon" aria-hidden="true">✳</span>
+                    <h3>Meet your next rival.</h3>
+                    <p>Find a player, agree on kickoff, and keep the fixture in Match Centre.</p>
+                    <span class="competition-path-link">Open the player directory <span aria-hidden="true">→</span></span>
+                </a>
             </div>
         </section>
 
@@ -391,7 +425,6 @@
                 <a href="matches.html">Matches</a>
                 <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
-                <a href="cup.html">League Cup</a>
                 <a href="profile.html#records">Records</a>
             </nav>
 

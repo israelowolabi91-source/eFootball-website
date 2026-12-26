@@ -1,15 +1,19 @@
-const CACHE_NAME = 'tim-league-shell-v62';
+const CACHE_NAME = 'tim-league-shell-v64';
 const APP_SHELL = [
   './offline.html',
+  './match-access.html',
+  './match-access.js?v=1',
   './login.html',
   './signup.html',
   './privacy.html',
   './terms.html',
   './style.css?v=64',
+  './cinematic.css?v=1',
   './community.css?v=4',
   './member-experience.css?v=8',
   './site-config.js',
   './script.js?v=64',
+  './cinematic.js?v=1',
   './community.js?v=5',
   './kicki.svg',
   './favicon.png',

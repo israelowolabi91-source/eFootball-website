@@ -9,9 +9,11 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="cinematic.css?v=1">
     <link rel="stylesheet" href="community.css?v=4">
     <script src="site-config.js"></script>
     <script src="script.js?v=64" defer></script>
+    <script src="cinematic.js?v=1" defer></script>
     <script src="community.js?v=5" defer></script>
 </head>
 <body class="app-page community-page">
@@ -33,7 +35,6 @@
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
                     <li><a class="active" href="community.html" aria-current="page">Community</a></li>
-                    <li><a href="cup.html">League Cup</a></li>
                 </ul>
             </nav>
             <div class="header-actions" id="header-actions">
@@ -62,6 +63,45 @@
             </aside>
         </section>
 
+        <section class="community-section community-clans-section" id="clans" aria-labelledby="community-clans-title">
+            <header class="community-section-heading">
+                <div>
+                    <p class="eyebrow"><span class="eyebrow-line"></span> Find your people</p>
+                    <h2 id="community-clans-title">Clans and 24-hour status updates.</h2>
+                    <p>Create a clan, build a roster, and share match plans or anything your group wants players to see. New clans are reviewed before appearing publicly.</p>
+                </div>
+                <span class="community-section-mark" aria-hidden="true">01</span>
+            </header>
+            <div class="community-clan-layout">
+                <form class="community-composer community-clan-create" id="community-clan-form" hidden>
+                    <p class="community-card-kicker">START A CLAN</p>
+                    <label for="community-clan-name">Clan name</label>
+                    <input id="community-clan-name" name="name" maxlength="40" minlength="3" placeholder="e.g. Lagos Night XI" required>
+                    <label for="community-clan-tag">Short tag</label>
+                    <input id="community-clan-tag" name="tag" maxlength="8" pattern="[A-Za-z0-9]{2,8}" placeholder="e.g. LNX" required>
+                    <label for="community-clan-platform">Platform</label>
+                    <select id="community-clan-platform" name="platform"><option>Any platform</option><option>eFootball Mobile</option><option>eFootball Console / PC</option><option>Cross-platform</option></select>
+                    <label for="community-clan-about">About the clan</label>
+                    <textarea id="community-clan-about" name="about" maxlength="250" rows="3" placeholder="What does your clan play for?"></textarea>
+                    <p id="community-clan-status" class="community-form-message" role="status" aria-live="polite"></p>
+                    <button class="community-button community-button-primary" type="submit">Submit clan for review</button>
+                </form>
+                <div class="community-clan-browser">
+                    <div class="community-clan-list-heading"><div><p class="community-card-kicker">APPROVED GROUPS</p><h3>Choose a squad.</h3></div><button type="button" class="community-text-action" id="community-clans-refresh">Refresh</button></div>
+                    <div class="community-clan-grid" id="community-clan-list" aria-live="polite"><p class="community-empty-state">Loading clans…</p></div>
+                </div>
+            </div>
+            <form class="community-status-composer" id="community-status-form" hidden>
+                <div><p class="community-card-kicker">YOUR CLAN STATUS · EXPIRES IN 24 HOURS</p><label for="community-status-clan">Post to</label><select id="community-status-clan" name="clanId" required><option value="">Join an approved clan first</option></select></div>
+                <label class="community-status-message-label" for="community-status-message">Status update<textarea id="community-status-message" name="message" rows="2" maxlength="500" placeholder="Share a matchday update, an open slot, a result, or a shout-out…" required></textarea></label>
+                <button class="community-button community-button-primary" type="submit">Post status</button>
+                <p id="community-status-feedback" class="community-form-message" role="status" aria-live="polite"></p>
+            </form>
+            <div class="community-status-feed-heading"><h3>Recent clan statuses</h3><span>Visible across the league · 24-hour posts</span></div>
+            <div class="community-status-feed" id="community-status-feed" aria-live="polite"><p class="community-empty-state">No clan statuses yet. Start one for your squad.</p></div>
+            <p class="community-sign-in-note" id="community-clan-signin" hidden><a href="login.html?next=%2Fcommunity.html%23clans">Sign in</a> to create a clan, join a squad, or post a status.</p>
+        </section>
+
         <section class="community-section community-clips-section" id="match-clips" aria-labelledby="community-clips-title">
             <header class="community-section-heading">
                 <div>
@@ -69,7 +109,7 @@
                     <h2 id="community-clips-title">Watch the highlights.</h2>
                     <p>Clips are linked to matches after the result is approved. Upload an MP4/WebM (up to 25 MB) or share a video link.</p>
                 </div>
-                <span class="community-section-mark" aria-hidden="true">01</span>
+                <span class="community-section-mark" aria-hidden="true">02</span>
             </header>
             <div class="community-feature-grid">
                 <form class="community-composer community-clip-composer" id="community-clip-form">
@@ -100,7 +140,7 @@
                     <h2 id="community-feed-title">The community feed.</h2>
                     <p>Post eFootball news, share an image, start a discussion, or let players know you’re up for a match.</p>
                 </div>
-                <span class="community-section-mark" aria-hidden="true">02</span>
+                <span class="community-section-mark" aria-hidden="true">03</span>
             </header>
             <div class="community-feed-toolbar" role="search" aria-label="Filter community posts">
                 <label for="community-search">Search posts
@@ -188,7 +228,7 @@
                     <h2 id="community-chat-title">Pull up a chair.</h2>
                     <p>A shared, player-only chat for arranging friendlies, ranked games, and talking eFootball. Messages refresh automatically.</p>
                 </div>
-                <span class="community-section-mark" aria-hidden="true">03</span>
+                <span class="community-section-mark" aria-hidden="true">04</span>
             </header>
             <div class="community-chat-panel">
                 <div class="community-chat-topline">

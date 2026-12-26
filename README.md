@@ -29,7 +29,7 @@ Keep `.env`, user data, and screenshots private; use persistent protected storag
 
 Live player rankings use verified player profiles (XP K=32; new profiles start at 1000). Only owner-approved ranked results change ratings and ranked W-D-L records; friendly matches do not. Homepage league totals, recent results, club standings, and personal season summaries are calculated from saved player profiles, approved match records, and administrator-published events. Empty states are shown when the database has no matching records.
 
-Administrators manage competitions in one workspace. Tournament setup offers knockout, groups-to-playoffs, round-robin, Swiss, and ladder formats, plus quick-start event ideas that load as unpublished drafts. Add real dates and prize details before publishing; only published events appear in the public directory and accept registrations. The featured League Cup is the same tournament record shown on the public Cup page, with its bracket managed from the connected League Cup controls.
+Administrators manage published competitions in one workspace. Tournament setup offers knockout, groups-to-playoffs, round-robin, Swiss, and ladder formats, plus quick-start event ideas that load as unpublished drafts. Add real dates and prize details before publishing; only published events appear in the Tournament Hub and accept registrations. Verified members can also organize community tournaments from their accounts, choose a supported format and field size, and enter other members’ tournaments. Member-created tournaments are stored in SQLite and shown in the Tournament Hub. The old `cup.html` address redirects to the Tournament Hub.
 
 ## Profile feedback
 

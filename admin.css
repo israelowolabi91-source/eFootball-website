@@ -855,3 +855,20 @@
 .admin-feedback-copy p { max-width: 560px; margin: 6px 0 0; color: #aebed1; font-size: .78rem; line-height: 1.55; white-space: pre-wrap; }
 #profile-feedback-tbody select { min-width: 135px; min-height: 40px; padding: 0 9px; border: 1px solid rgba(172,197,229,.16); border-radius: 9px; background: #0a1c31; color: #e7eef7; font: inherit; font-size: .72rem; }
 #profile-feedback-tbody select:focus-visible { outline: 2px solid rgba(244,183,47,.72); outline-offset: 2px; }
+/* Member-created league and tournament review workspace. */
+.admin-member-competitions { margin-top: 28px; padding: clamp(16px, 2.5vw, 26px); border: 1px solid rgba(148, 163, 184, .2); border-radius: 16px; background: rgba(7, 19, 35, .55); }
+.admin-member-competitions-heading, .admin-member-competition-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.admin-member-competitions-heading h3 { margin: 6px 0; }
+.admin-member-competitions-heading p, .admin-member-competition-top p { color: #94a3b8; font-size: .78rem; line-height: 1.5; }
+.admin-member-competition-card { margin-top: 14px; padding: 16px; border: 1px solid rgba(148, 163, 184, .16); border-radius: 13px; background: rgba(2, 10, 22, .42); }
+.admin-member-competition-top h4 { margin: 4px 0; font-size: 1rem; }
+.admin-member-review-status { flex: 0 0 auto; padding: 5px 9px; border: 1px solid rgba(148,163,184,.22); border-radius: 99px; color: #cbd5e1; font-size: .65rem; font-weight: 850; text-transform: uppercase; }
+.admin-member-review-status.status-approved { color: #86efac; border-color: rgba(74,222,128,.35); }
+.admin-member-review-status.status-rejected { color: #fca5a5; border-color: rgba(248,113,113,.35); }
+.admin-member-edit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.admin-member-edit-grid label { display: grid; gap: 6px; color: #b9c7d8; font-size: .68rem; font-weight: 750; }
+.admin-member-edit-grid input, .admin-member-edit-grid select, .admin-member-edit-grid textarea { width: 100%; min-height: 38px; box-sizing: border-box; padding: 8px 9px; border: 1px solid rgba(148,163,184,.22); border-radius: 8px; background: #0a192a; color: #eef2f7; font: inherit; font-size: .76rem; }
+.admin-member-wide { grid-column: span 2; }
+.admin-member-competition-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+@media (max-width: 900px) { .admin-member-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 540px) { .admin-member-competitions-heading, .admin-member-competition-top { flex-direction: column; } .admin-member-edit-grid { grid-template-columns: 1fr; } .admin-member-wide { grid-column: auto; } }

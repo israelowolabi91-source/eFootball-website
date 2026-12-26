@@ -4,13 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b1220">
-    <meta name="description" content="Discover Tim eFootball League tournaments, browse schedules, register player interest, and check competitive formats.">
-    <title>Tournaments &amp; Competitions | Tim eFootball League</title>
+    <meta name="description" content="Find football tournament formats, join league events, or organize your own eFootball competition with your player account.">
+    <title>Tournament Hub | Tim eFootball League</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="stylesheet" href="style.css?v=64">
+    <link rel="stylesheet" href="cinematic.css?v=1">
     <script src="site-config.js"></script>
     <script src="script.js?v=64" defer></script>
+    <script src="cinematic.js?v=1" defer></script>
     <style>
         /* ─── Tournaments Hub Custom Styles ─── */
         .tourn-header-badge {
@@ -727,6 +729,30 @@
             .event-format-guide-card:hover { transform: none; }
             .status-indicator-dot.live { animation: none; }
         }
+        .member-tournament-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0 26px; }
+        .member-tournament-form label { display: grid; gap: 6px; color: #cbd5e1; font-size: .75rem; font-weight: 700; }
+        .member-tournament-form input, .member-tournament-form select, .member-tournament-form textarea { width: 100%; box-sizing: border-box; border: 1px solid rgba(172,197,229,.2); border-radius: 9px; padding: 11px 12px; background: rgba(3,12,25,.72); color: #f8fafc; font: inherit; }
+        .member-tournament-details { grid-column: span 3; }
+        .member-tournament-form .tournament-primary-cta { align-self: end; justify-content: center; cursor: pointer; }
+        #member-tournament-status { grid-column: 1 / -1; min-height: 1em; margin: 0; color: #f4b72f; font-size: .82rem; }
+        .member-tournament-board { padding-top: 18px; border-top: 1px solid rgba(172,197,229,.12); }
+        .member-tournament-board h3 { margin: 0 0 5px; color: #f8fafc; }
+        .member-tournament-board > p { margin: 0 0 12px; color: #94a8c0; font-size: .8rem; }
+        .member-event-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+        .member-event-card { border: 1px solid rgba(172,197,229,.13); border-radius: 12px; padding: 14px; background: rgba(3,12,25,.55); }
+        .member-event-card h4 { margin: 0 0 6px; color: #fff; }
+        .member-event-card p { margin: 4px 0; color: #a9bbd0; font-size: .76rem; line-height: 1.5; white-space: pre-wrap; }
+        .member-event-card button { margin-top: 7px; padding: 8px 11px; border: 1px solid rgba(244,183,47,.35); border-radius: 8px; background: rgba(244,183,47,.12); color: #f4c44f; font: inherit; font-size: .75rem; font-weight: 750; cursor: pointer; }
+        .member-event-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .member-event-state { flex: 0 0 auto; padding: 4px 8px; border: 1px solid rgba(148,163,184,.25); border-radius: 99px; color: #bac7d4; font-size: .62rem; font-weight: 800; text-transform: uppercase; }
+        .member-event-state.is-approved { color: #89e8b1; border-color: rgba(74,222,128,.28); }
+        .member-event-state.is-rejected { color: #ffaaa6; border-color: rgba(248,113,113,.3); }
+        .member-event-state.is-paused { color: #f5cd72; border-color: rgba(244,183,47,.3); }
+        .member-event-card details { margin-top: 8px; color: #dce5ee; font-size: .75rem; }
+        .member-event-card summary { cursor: pointer; }
+        .member-event-card .member-admin-feedback { padding: 9px; border-left: 2px solid #f4b72f; background: rgba(244,183,47,.07); }
+        @media (max-width: 700px) { .member-tournament-form { grid-template-columns: 1fr 1fr; } .member-tournament-details { grid-column: 1 / -1; } }
+        @media (max-width: 440px) { .member-tournament-form { grid-template-columns: 1fr; } .member-tournament-details { grid-column: 1; } }
     </style>
     <link rel="stylesheet" href="member-experience.css?v=8">
 </head>
@@ -754,7 +780,6 @@
                     <li><a href="play.html">How to play</a></li>
                     <li><a href="matches.html">Matches</a></li>
                     <li><a href="community.html">Community</a></li>
-                    <li><a href="cup.html">League Cup</a></li>
                     <li class="nav-auth-item"><a href="profile.html">My Profile</a></li>
                     <li class="nav-auth-item"><a href="login.html">Sign in</a></li>
                 </ul>
@@ -770,25 +795,57 @@
     <main class="tournament-shell">
         <section class="tournament-hero" aria-labelledby="tournament-title">
             <div class="tournament-hero-copy">
-                <span class="tourn-header-badge">⚡ Official League Calendar</span>
-                <h1 id="tournament-title">Compete. Climb.<br><em>Lift the Cup.</em></h1>
-                <p>Browse administrator-published events, review eligibility and schedules, and register from a verified player account when entry is open.</p>
-                <a class="tournament-primary-cta" href="#tournament-grid">Browse events <span aria-hidden="true">↓</span></a>
+                <span class="tourn-header-badge">⚡ Football competition hub</span>
+                <h1 id="tournament-title">Build your season.<br><em>Play your way.</em></h1>
+                <p>Explore real football competition formats, enter league events, or set up a community tournament from your player account.</p>
+                <a class="tournament-primary-cta" href="#organize-tournament">Organize a tournament <span aria-hidden="true">↓</span></a>
             </div>
 
-            <aside class="featured-tournament" id="featured-cup-card" aria-label="Featured League Cup" hidden>
-                <div class="featured-topline"><span class="featured-label">League Cup</span><span class="event-status status-open" id="featured-cup-status"><i></i> Loading</span></div>
+            <aside class="featured-tournament" id="featured-cup-card" aria-label="Featured tournament" hidden>
+                <div class="featured-topline"><span class="featured-label">Featured Tournament</span><span class="event-status status-open" id="featured-cup-status"><i></i> Loading</span></div>
                 <div class="featured-emblem" id="featured-cup-badge" aria-hidden="true">LC</div>
-                <p class="featured-kicker" id="featured-cup-kicker">League Cup</p>
-                <h2 id="featured-cup-title">League Cup</h2>
+                <p class="featured-kicker" id="featured-cup-kicker">Featured tournament</p>
+                <h2 id="featured-cup-title">Featured tournament</h2>
                 <p class="featured-description" id="featured-cup-description"></p>
                 <div class="featured-facts">
                     <span><strong id="featured-cup-format">—</strong><small>Format</small></span>
                     <span><strong id="featured-cup-capacity">—</strong><small>Places</small></span>
                     <span><strong id="featured-cup-dates">—</strong><small>Schedule</small></span>
                 </div>
-                <a class="featured-link" href="cup.html">View League Cup <span aria-hidden="true">↗</span></a>
+                <a class="featured-link" href="#tournament-grid-section">View event <span aria-hidden="true">↗</span></a>
             </aside>
+        </section>
+
+        <section class="event-format-guide" id="organize-tournament" aria-labelledby="organize-title">
+            <div class="event-format-guide-heading">
+                <p class="eyebrow"><span class="eyebrow-line"></span> Community organizer</p>
+                <h2 id="organize-title">Create a league or tournament.</h2>
+                <p>Build a knockout cup, league season, groups-to-playoffs, Swiss rounds, ladder, or your own format. Admins review submissions and can edit schedules, rules, limits, and settings before publishing.</p>
+            </div>
+            <form id="member-tournament-form" class="member-tournament-form">
+                <label>Competition name<input name="title" maxlength="70" minlength="3" required placeholder="e.g. Friday Night Champions League"></label>
+                <label>Competition type<select name="eventKind"><option value="league">League season</option><option value="tournament">Tournament</option><option value="cup">Cup</option><option value="ladder">Ladder</option><option value="community">Community event</option><option value="custom">Custom format</option></select></label>
+                <label>Format<input name="format" maxlength="80" required list="member-format-options" placeholder="e.g. 4 groups of 4, then playoffs"></label>
+                <datalist id="member-format-options"><option value="Single-leg knockout"><option value="Two-leg knockout"><option value="Group stage + knockout"><option value="Round robin league"><option value="Swiss rounds"><option value="Promotion and relegation"><option value="Open challenge ladder"><option value="Custom format"></datalist>
+                <label>Platform<input name="platform" maxlength="80" list="member-platform-options" value="Any platform"><datalist id="member-platform-options"><option value="eFootball Mobile"><option value="eFootball Console / PC"><option value="Cross-platform"><option value="Any platform"></datalist></label>
+                <label>Player limit<input name="playerLimit" type="number" min="2" max="128" value="8" required></label>
+                <label>Start date<input name="startsAt" type="date"></label>
+                <label>Registration deadline<input name="registrationDeadline" type="date"></label>
+                <label>Prize / reward<input name="prize" maxlength="120" placeholder="Optional"></label>
+                <label>Legs per tie<input name="legs" type="number" min="1" max="2" value="1"></label>
+                <label>Groups<input name="groupCount" type="number" min="2" max="16" value="4"></label>
+                <label>Qualifiers per group<input name="qualifiers" type="number" min="1" max="8" value="2"></label>
+                <label>Match length (minutes)<input name="matchLength" type="number" min="6" max="30" value="10"></label>
+                <label class="member-tournament-details">Organizer details<textarea name="details" maxlength="500" rows="3" placeholder="How should players contact you? Include meetup or scheduling details."></textarea></label>
+                <label class="member-tournament-details">Rules<textarea name="rules" maxlength="3000" rows="4" placeholder="Points, tie-breakers, match settings, no-shows, result reporting, and any custom rules."></textarea></label>
+                <button class="tournament-primary-cta" type="submit">Send for admin review <span aria-hidden="true">→</span></button>
+                <p id="member-tournament-status" role="status" aria-live="polite"></p>
+            </form>
+            <div class="member-tournament-board">
+                <h3>Community-run tournaments</h3>
+                <p>Player-organized competitions posted through this hub.</p>
+                <div id="member-tournament-list" aria-live="polite"><p>Loading community tournaments…</p></div>
+            </div>
         </section>
 
         <!-- Dynamic User Section: My Tournament Registrations -->
@@ -1025,12 +1082,64 @@
                 <a href="matches.html">Matches</a>
                 <a href="community.html">Community</a>
                 <a href="play.html">How to play</a>
-                <a href="cup.html">League Cup</a>
                 <a href="profile.html">My Profile</a>
             </nav>
         </div>
         <p class="footer-copy">© 2026 Tim eFootball League. Play fair. Respect your opponents.</p>
     </footer>
+
+    <script>
+    (() => {
+        const form = document.getElementById('member-tournament-form');
+        const status = document.getElementById('member-tournament-status');
+        const list = document.getElementById('member-tournament-list');
+        const escape = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+        const loadMemberEvents = async () => {
+            try {
+                const response = await fetch('/api/member-tournaments', { cache: 'no-store' });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Could not load community tournaments.');
+                if (!data.tournaments.length) { list.innerHTML = '<p>No community tournaments yet. Start one above.</p>'; return; }
+                list.innerHTML = `<div class="member-event-list">${data.tournaments.map((event) => `<article class="member-event-card"><div class="member-event-card-heading"><h4>${escape(event.title)}</h4><span class="member-event-state is-${escape(event.reviewStatus)}">${escape(event.reviewStatus)}</span></div><p>${escape(event.eventKind)} · ${escape(event.format)}</p><p>${escape(event.platform)} · ${escape(event.entrantCount)} / ${escape(event.playerLimit)} players${event.startsAt ? ` · starts ${escape(new Date(`${event.startsAt}T00:00:00`).toLocaleDateString())}` : ''}${event.registrationDeadline ? ` · entries close ${escape(new Date(`${event.registrationDeadline}T00:00:00`).toLocaleDateString())}` : ''}</p>${event.prize ? `<p>Prize: ${escape(event.prize)}</p>` : ''}<p>Organized by ${escape(event.organizer)}</p>${event.details ? `<p>${escape(event.details)}</p>` : ''}${event.rules ? `<details><summary>Competition rules</summary><p>${escape(event.rules)}</p></details>` : ''}${event.isOrganizer && event.adminNote ? `<p class="member-admin-feedback">Admin: ${escape(event.adminNote)}</p>` : ''}${event.reviewStatus === 'approved' ? `<p><a href="matches.html">Open Match Centre to arrange fixtures →</a></p>${event.isOrganizer ? '<small>You organize this competition</small>' : event.joined ? '<button type="button" data-member-leave="' + escape(event.id) + '">Withdraw entry</button>' : '<button type="button" data-member-join="' + escape(event.id) + '">Join competition</button>'}` : event.isOrganizer ? '<p>Your submission is in the admin review queue. It will be listed after approval.</p>' : ''}</article>`).join('')}</div>`;
+            } catch (error) { list.textContent = error.message || 'Could not load community tournaments.'; }
+        };
+        form?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            status.textContent = 'Sending competition for admin review…';
+            const submit = form.querySelector('[type="submit"]');
+            submit.disabled = true;
+            const payload = Object.fromEntries(new FormData(form));
+            payload.playerLimit = Number(payload.playerLimit);
+            payload.settings = { legs: Number(payload.legs), groupCount: Number(payload.groupCount), qualifiers: Number(payload.qualifiers), matchLength: Number(payload.matchLength) };
+            try {
+                const response = await fetch('/api/member-tournaments', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                const data = await response.json().catch(() => ({}));
+                if (response.status === 401) { window.location.href = `login.html?next=${encodeURIComponent('tournaments.html#organize-tournament')}`; return; }
+                if (!response.ok) throw new Error(data.message || 'Could not publish this tournament.');
+                status.textContent = data.message;
+                form.reset();
+                form.elements.playerLimit.value = '8';
+                await loadMemberEvents();
+            } catch (error) { status.textContent = error.message || 'Could not publish this tournament.'; }
+            finally { submit.disabled = false; }
+        });
+        list?.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-member-join], [data-member-leave]');
+            if (!button) return;
+            const tournamentId = button.dataset.memberJoin || button.dataset.memberLeave;
+            button.disabled = true;
+            try {
+                const response = await fetch(`/api/member-tournaments/${encodeURIComponent(tournamentId)}/join`, { method: button.dataset.memberLeave ? 'DELETE' : 'POST', credentials: 'same-origin' });
+                const data = await response.json().catch(() => ({}));
+                if (response.status === 401) { window.location.href = `login.html?next=${encodeURIComponent('tournaments.html#organize-tournament')}`; return; }
+                if (!response.ok) throw new Error(data.message || 'Could not update your entry.');
+                status.textContent = data.message;
+                await loadMemberEvents();
+            } catch (error) { status.textContent = error.message || 'Could not update your entry.'; button.disabled = false; }
+        });
+        loadMemberEvents();
+    })();
+    </script>
 
     <!-- Client Script for Live Dynamic Tournament Sync -->
     <script>
@@ -1121,10 +1230,10 @@
             const cup = allTournaments.find((tournament) => tournament.featuredCup === true);
             featuredCupCard.hidden = !cup;
             if (!cup) return;
-            document.getElementById('featured-cup-title').textContent = cup.title || 'League Cup';
-            document.getElementById('featured-cup-kicker').textContent = cup.kicker || 'League Cup event';
+            document.getElementById('featured-cup-title').textContent = cup.title || 'Featured tournament';
+            document.getElementById('featured-cup-kicker').textContent = cup.kicker || 'League event';
             document.getElementById('featured-cup-badge').textContent = cup.badge || 'LC';
-            document.getElementById('featured-cup-description').textContent = cup.desc || cup.format || 'See event details and registration on the League Cup page.';
+            document.getElementById('featured-cup-description').textContent = cup.desc || cup.format || 'See the event details and registration in the tournament directory.';
             document.getElementById('featured-cup-status').lastChild.textContent = ` ${cup.status || 'Coming Soon'}`;
             document.getElementById('featured-cup-format').textContent = cup.format || 'TBC';
             document.getElementById('featured-cup-capacity').textContent = cup.slots || 'TBC';

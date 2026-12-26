@@ -16,6 +16,8 @@ services:
         value: /var/data
       - key: PROFILE_PHOTO_DIR
         value: /var/data/player-photos
+      - key: BASE_URL
+        value: https://tim-efootball.com
       - key: OWNER_EMAIL
         sync: false
       - key: OWNER_REVIEW_TOKEN

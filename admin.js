@@ -1384,6 +1384,74 @@
         if (cup) openTournamentEditor(cup);
     });
 
+    const memberCompetitionsList = document.getElementById('admin-member-competitions-list');
+    const renderMemberCompetitions = (events) => {
+        if (!memberCompetitionsList) return;
+        if (!events.length) {
+            memberCompetitionsList.innerHTML = '<p class="table-loading">No member competitions have been submitted.</p>';
+            return;
+        }
+        memberCompetitionsList.innerHTML = events.map((event) => {
+            const settings = event.settings || {};
+            const dateValue = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : '';
+            return `<form class="admin-member-competition-card" data-member-competition-id="${escapeHtml(event.id)}">
+                <div class="admin-member-competition-top"><div><span class="admin-card-kicker">${escapeHtml(event.eventKind || 'tournament')} · ${Number(event.entrantCount || 0)} entrants</span><h4>${escapeHtml(event.title)}</h4><p>Organized by ${escapeHtml(event.organizer)} · ${escapeHtml(event.createdAt)}</p></div><span class="admin-member-review-status status-${escapeHtml(event.reviewStatus)}">${escapeHtml(event.reviewStatus)}</span></div>
+                <div class="admin-member-edit-grid">
+                    <label>Competition name<input name="title" maxlength="70" value="${escapeHtml(event.title)}" required></label>
+                    <label>Type<select name="eventKind">${[['league','League'],['tournament','Tournament'],['cup','Cup'],['ladder','Ladder'],['community','Community event'],['custom','Custom']].map(([value,label]) => `<option value="${value}" ${event.eventKind === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+                    <label>Format<input name="format" maxlength="80" value="${escapeHtml(event.format)}" required></label>
+                    <label>Platform<input name="platform" maxlength="80" value="${escapeHtml(event.platform)}"></label>
+                    <label>Player limit<input name="playerLimit" type="number" min="2" max="128" value="${Number(event.playerLimit) || 2}" required></label>
+                    <label>Start date<input name="startsAt" type="date" value="${dateValue(event.startsAt)}"></label>
+                    <label>Registration deadline<input name="registrationDeadline" type="date" value="${dateValue(event.registrationDeadline)}"></label>
+                    <label>Prize / reward<input name="prize" maxlength="120" value="${escapeHtml(event.prize)}"></label>
+                    <label>Legs per tie<input name="legs" type="number" min="1" max="2" value="${Number(settings.legs) || 1}"></label>
+                    <label>Group count<input name="groupCount" type="number" min="2" max="16" value="${Number(settings.groupCount) || 4}"></label>
+                    <label>Qualifiers per group<input name="qualifiers" type="number" min="1" max="8" value="${Number(settings.qualifiers) || 2}"></label>
+                    <label>Match length (minutes)<input name="matchLength" type="number" min="6" max="30" value="${Number(settings.matchLength) || 10}"></label>
+                    <label>Win points<input name="pointsWin" type="number" min="0" max="10" value="${Number(settings.pointsWin ?? 3)}"></label>
+                    <label>Draw points<input name="pointsDraw" type="number" min="0" max="10" value="${Number(settings.pointsDraw ?? 1)}"></label>
+                    <label>Loss points<input name="pointsLoss" type="number" min="0" max="10" value="${Number(settings.pointsLoss ?? 0)}"></label>
+                    <label class="admin-member-wide">Tie-break order<input name="tieBreakers" maxlength="200" value="${escapeHtml(settings.tieBreakers || 'Points, goal difference, goals scored, head-to-head')}"></label>
+                    <label class="admin-member-wide">Competition details<textarea name="details" maxlength="500" rows="2">${escapeHtml(event.details)}</textarea></label>
+                    <label class="admin-member-wide">Rules<textarea name="rules" maxlength="3000" rows="3">${escapeHtml(event.rules)}</textarea></label>
+                    <label class="admin-member-wide">Message to organizer<textarea name="adminNote" maxlength="500" rows="2">${escapeHtml(event.adminNote)}</textarea></label>
+                    <label>Approval<select name="reviewStatus">${['pending','approved','paused','rejected'].map((status) => `<option value="${status}" ${event.reviewStatus === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
+                </div>
+                <div class="admin-member-competition-actions"><button class="admin-action-btn primary" type="submit">Save edits &amp; status</button></div>
+            </form>`;
+        }).join('');
+    };
+    const loadMemberCompetitions = async () => {
+        if (!memberCompetitionsList) return;
+        memberCompetitionsList.innerHTML = '<p class="table-loading">Loading member submissions…</p>';
+        try {
+            const data = await adminFetch('/api/admin/member-tournaments');
+            renderMemberCompetitions(data.tournaments || []);
+        } catch (error) {
+            memberCompetitionsList.innerHTML = `<p class="table-error">Member submissions could not load: ${escapeHtml(error.message)}</p>`;
+        }
+    };
+    memberCompetitionsList?.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-member-competition-id]');
+        if (!form) return;
+        event.preventDefault();
+        const payload = Object.fromEntries(new FormData(form));
+        payload.playerLimit = Number(payload.playerLimit);
+        payload.settings = { legs: Number(payload.legs), groupCount: Number(payload.groupCount), qualifiers: Number(payload.qualifiers), matchLength: Number(payload.matchLength), pointsWin: Number(payload.pointsWin), pointsDraw: Number(payload.pointsDraw), pointsLoss: Number(payload.pointsLoss), tieBreakers: payload.tieBreakers };
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const result = await adminFetch(`/api/admin/member-tournaments/${encodeURIComponent(form.dataset.memberCompetitionId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+            showToast(result.message || 'Member competition updated.');
+            await loadMemberCompetitions();
+        } catch (error) {
+            showToast(error.message || 'Member competition could not be updated.', 'error');
+            button.disabled = false;
+        }
+    });
+    document.getElementById('admin-member-competitions-refresh')?.addEventListener('click', loadMemberCompetitions);
+
     const loadTournaments = async () => {
         const grid = document.getElementById('tournaments-cards-grid');
         if (!grid) return;
@@ -1393,6 +1461,7 @@
                 adminFetch('/api/admin/content'),
                 adminFetch('/api/admin/tournaments/interests').catch(() => ({ interestCounts: {} }))
             ]);
+            await loadMemberCompetitions();
 
             const tournaments = tData.content?.tournaments || [];
             cachedContent.tournaments = tournaments;
@@ -1674,6 +1743,42 @@
         }
     });
 
+    const adminClansList = document.getElementById('admin-clans-list');
+    const loadAdminClans = async () => {
+        if (!adminClansList) return;
+        adminClansList.innerHTML = '<p class="table-loading">Loading clans…</p>';
+        try {
+            const data = await adminFetch('/api/admin/clans');
+            const clans = data.clans || [];
+            adminClansList.innerHTML = clans.length ? clans.map((clan) => `<form class="admin-member-competition-card admin-clan-card" data-admin-clan-id="${escapeHtml(clan.id)}">
+                <div class="admin-member-competition-top"><div><span class="admin-card-kicker">${Number(clan.memberCount || 0)} members · ${escapeHtml(clan.createdAt)}</span><h4>${escapeHtml(clan.name)} <small>[${escapeHtml(clan.tag)}]</small></h4></div><span class="admin-member-review-status status-${escapeHtml(clan.reviewStatus)}">${escapeHtml(clan.reviewStatus)}</span></div>
+                <div class="admin-member-edit-grid">
+                    <label>Clan name<input name="name" maxlength="40" value="${escapeHtml(clan.name)}" required></label>
+                    <label>Clan tag<input name="tag" maxlength="8" value="${escapeHtml(clan.tag)}" required></label>
+                    <label>Platform<input name="platform" maxlength="80" value="${escapeHtml(clan.platform)}"></label>
+                    <label>Approval<select name="reviewStatus">${['pending','approved','paused','rejected'].map((status) => `<option value="${status}" ${clan.reviewStatus === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
+                    <label class="admin-member-wide">About<textarea name="about" maxlength="250" rows="2">${escapeHtml(clan.about)}</textarea></label>
+                    <label class="admin-member-wide">Message to organizer<textarea name="adminNote" maxlength="500" rows="2">${escapeHtml(clan.adminNote)}</textarea></label>
+                </div>
+                <div class="admin-member-competition-actions"><button class="admin-action-btn primary" type="submit">Save clan</button></div>
+            </form>`).join('') : '<p class="table-loading">No clans have been submitted yet.</p>';
+        } catch (error) { adminClansList.innerHTML = `<p class="table-error">Clans could not load: ${escapeHtml(error.message)}</p>`; }
+    };
+    adminClansList?.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-admin-clan-id]');
+        if (!form) return;
+        event.preventDefault();
+        const payload = Object.fromEntries(new FormData(form));
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const result = await adminFetch(`/api/admin/clans/${encodeURIComponent(form.dataset.adminClanId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+            showToast(result.message || 'Clan updated.');
+            await loadAdminClans();
+        } catch (error) { showToast(error.message || 'Clan could not be updated.', 'error'); button.disabled = false; }
+    });
+    document.getElementById('admin-clans-refresh')?.addEventListener('click', loadAdminClans);
+
     // Club standings are derived from verified player profiles.
     const loadClubs = async () => {
         const tbody = document.getElementById('clubs-tbody');
@@ -1694,6 +1799,7 @@
         } catch (err) {
             tbody.innerHTML = `<tr><td colspan="6" class="table-error">Error: ${escapeHtml(err.message)}</td></tr>`;
         }
+        await loadAdminClans();
     };
 
     document.getElementById('btn-clubs-goto-users')?.addEventListener('click', () => {

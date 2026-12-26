@@ -1049,3 +1049,47 @@
 	.community-post-skeleton i,
 	.community-toast { animation: none; transition: none; }
 }
+
+/* Clan spaces and WhatsApp-style, 24-hour status cards. */
+.community-clans-section { border-color: rgba(185,239,101,.18); background: radial-gradient(ellipse at 100% 0,rgba(117,216,237,.07),transparent 42%),rgba(7,20,34,.72); }
+.community-clan-layout { display: grid; grid-template-columns: minmax(250px,.72fr) minmax(0,1.28fr); gap: 16px; align-items: start; }
+.community-clan-create { display: grid; gap: 9px; min-width: 0; }
+.community-clan-create input,.community-clan-create select,.community-clan-create textarea,.community-status-composer select,.community-status-composer textarea { width: 100%; min-height: 42px; box-sizing: border-box; border: 1px solid rgba(171,197,229,.18); border-radius: 10px; padding: 10px 12px; background: #081a2c; color: #edf3fb; font: inherit; font-size: .8rem; }
+.community-clan-create textarea,.community-status-composer textarea { resize: vertical; }
+.community-clan-list-heading,.community-status-feed-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+.community-clan-list-heading h3,.community-status-feed-heading h3 { margin: 3px 0 0; color: #f2f6f9; font-size: 1rem; }
+.community-clan-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.community-clan-card { min-width: 0; padding: 14px; border: 1px solid rgba(171,197,229,.14); border-radius: 13px; background: linear-gradient(145deg,rgba(14,34,54,.9),rgba(7,20,34,.9)); }
+.community-clan-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.community-clan-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.community-clan-badge { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border: 1px solid rgba(185,239,101,.35); border-radius: 12px; background: rgba(185,239,101,.09); color: #c6f27e; font-size: .66rem; font-weight: 900; letter-spacing: .04em; }
+.community-clan-identity h4 { margin: 0; overflow-wrap: anywhere; color: #f4f7f8; font-size: .86rem; }
+.community-clan-tag { color: #93a8ba; font-size: .65rem; }
+.community-clan-card p { margin: 8px 0; color: #a4b5c4; font-size: .72rem; line-height: 1.55; overflow-wrap: anywhere; }
+.community-clan-card small { color: #8da2b5; font-size: .64rem; }
+.community-clan-action { flex: 0 0 auto; min-height: 34px; padding: 6px 9px; border: 1px solid rgba(185,239,101,.25); border-radius: 8px; background: rgba(185,239,101,.08); color: #c7ef83; font: inherit; font-size: .67rem; font-weight: 800; cursor: pointer; }
+.community-clan-action:disabled { opacity: .56; cursor: wait; }
+.community-status-composer { display: grid; grid-template-columns: minmax(170px,.65fr) minmax(0,1.6fr) auto; align-items: end; gap: 11px; margin: 16px 0 20px; padding: 15px; border: 1px solid rgba(171,197,229,.14); border-radius: 14px; background: rgba(3,13,25,.58); }
+.community-status-composer > div,.community-status-message-label { display: grid; gap: 7px; min-width: 0; color: #aebed1; font-size: .72rem; font-weight: 750; }
+.community-status-composer .community-form-message { grid-column: 1 / -1; min-height: 1em; margin: 0; }
+.community-status-feed-heading { margin: 0 0 11px; }
+.community-status-feed-heading > span { color: #90a5b8; font-size: .68rem; }
+.community-status-feed { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); gap: 9px; }
+.community-status-card { position: relative; min-width: 0; padding: 14px; border: 1px solid rgba(171,197,229,.13); border-radius: 14px; background: linear-gradient(150deg,#10283b,#091a2b); }
+.community-status-card::before { position: absolute; top: 13px; right: 13px; width: 7px; height: 7px; border-radius: 50%; background: #b9ef65; box-shadow: 0 0 12px rgba(185,239,101,.5); content: ""; }
+.community-status-card-heading { display: flex; align-items: center; gap: 8px; padding-right: 13px; }
+.community-status-card-heading > span { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border: 1px solid rgba(185,239,101,.35); border-radius: 50%; color: #c4ee7c; font-size: .58rem; font-weight: 900; }
+.community-status-card-heading strong { display: block; color: #eff4f6; font-size: .72rem; }
+.community-status-card-heading time { display: block; margin-top: 2px; color: #8fa4b7; font-size: .59rem; }
+.community-status-card > p { margin: 11px 0 0; color: #c3d0da; font-size: .8rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.community-status-delete { margin-top: 10px; border: 0; background: transparent; color: #9bb0c1; text-decoration: underline; font-size: .65rem; cursor: pointer; }
+@media (max-width: 760px) {
+  .community-clan-layout { grid-template-columns: 1fr; }
+  .community-status-composer { grid-template-columns: minmax(0,1fr) minmax(0,1.7fr); }
+  .community-status-composer > button { grid-column: 1 / -1; }
+}
+@media (max-width: 440px) {
+  .community-clan-grid { grid-template-columns: 1fr; }
+  .community-status-composer { grid-template-columns: 1fr; }
+  .community-status-feed-heading { align-items: flex-start; flex-direction: column; }
+}

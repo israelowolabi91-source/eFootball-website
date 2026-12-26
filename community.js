@@ -72,6 +72,17 @@ const chatSignIn = document.querySelector('#community-chat-signin');
 const chatMessages = document.querySelector('#community-chat-messages');
 const chatMessageInput = document.querySelector('#community-chat-message');
 const chatStatus = document.querySelector('#community-chat-status');
+const clanForm = document.querySelector('#community-clan-form');
+const clanNameInput = document.querySelector('#community-clan-name');
+const clanTagInput = document.querySelector('#community-clan-tag');
+const clanStatus = document.querySelector('#community-clan-status');
+const clanSignIn = document.querySelector('#community-clan-signin');
+const clanList = document.querySelector('#community-clan-list');
+const clanStatusForm = document.querySelector('#community-status-form');
+const clanStatusSelect = document.querySelector('#community-status-clan');
+const clanStatusInput = document.querySelector('#community-status-message');
+const clanStatusFeedback = document.querySelector('#community-status-feedback');
+const clanStatusFeed = document.querySelector('#community-status-feed');
 let currentCommunityUser = null;
 let renderedChatIds = '';
 let postImagePreviewUrl = null;
@@ -668,6 +679,17 @@ const loadApprovedMatches = async () => {
 			option.disabled = Boolean(match.clipId);
 			clipMatchSelect.append(option);
 		});
+		const requestedMatchId = new URLSearchParams(window.location.search).get('match');
+		if (requestedMatchId) {
+			const requestedOption = [...clipMatchSelect.options].find((option) => option.value === requestedMatchId);
+			if (requestedOption && !requestedOption.disabled) {
+				clipMatchSelect.value = requestedMatchId;
+				communityStatus(clipStatus, 'Your approved match is selected. Add a clip or video link to share it.');
+				window.requestAnimationFrame(() => clipForm.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+			} else if (requestedOption?.disabled) {
+				communityStatus(clipStatus, 'A clip has already been shared for this match. Choose another approved match.');
+			}
+		}
 	} catch (error) {
 		placeholder.textContent = `Approved matches could not load: ${error.message}`;
 	} finally {
@@ -713,6 +735,8 @@ const setCommunitySession = async () => {
 	const signedIn = Boolean(currentCommunityUser);
 	postComposerWrap.hidden = !signedIn;
 	postSignIn.hidden = signedIn;
+	clanForm.hidden = !signedIn;
+	clanSignIn.hidden = signedIn;
 	communityReportQueue.hidden = !currentCommunityUser?.isAdmin;
 	chatForm.hidden = !signedIn;
 	chatSignIn.hidden = signedIn;
@@ -721,6 +745,138 @@ const setCommunitySession = async () => {
 		currentCommunityUser?.isAdmin ? loadCommunityReports() : Promise.resolve()
 	]);
 };
+
+const loadCommunityClans = async () => {
+	try {
+		const result = await communityRequest('/api/site/clans');
+		clanList.replaceChildren();
+		if (!result.clans.length) clanList.append(communityNode('p', 'community-empty-state', 'No approved clans yet. Create one and an administrator will review it.'));
+		result.clans.forEach((clan) => {
+			const card = communityNode('article', 'community-clan-card');
+			const top = communityNode('div', 'community-clan-card-top');
+			const identity = communityNode('div', 'community-clan-identity');
+			identity.append(communityNode('span', 'community-clan-badge', clan.tag));
+			const nameGroup = document.createElement('div');
+			nameGroup.append(communityNode('h4', '', clan.name), communityNode('span', 'community-clan-tag', `[${clan.tag}]`));
+			identity.append(nameGroup);
+			top.append(identity);
+			if (!currentCommunityUser) {
+				const signIn = communityNode('a', 'community-clan-action', 'Sign in to join');
+				signIn.href = 'login.html?next=%2Fcommunity.html%23clans';
+				top.append(signIn);
+			} else if (clan.isOwner) {
+				top.append(communityNode('span', 'community-clan-action', 'Your clan'));
+			} else {
+				const action = communityNode('button', 'community-clan-action', clan.isMember ? 'Leave clan' : 'Join clan');
+				action.type = 'button';
+				action.dataset.clanAction = clan.isMember ? 'leave' : 'join';
+				action.dataset.clanId = clan.id;
+				top.append(action);
+			}
+			card.append(top, communityNode('p', '', clan.about || 'A player-led eFootball clan.'));
+			card.append(communityNode('small', '', `${clan.platform} · ${clan.memberCount} member${clan.memberCount === 1 ? '' : 's'}`));
+			clanList.append(card);
+		});
+
+		clanStatusSelect.replaceChildren(communityNode('option', '', 'Choose one of your clans'));
+		clanStatusSelect.options[0].value = '';
+		result.clans.filter((clan) => clan.isMember || clan.isOwner).forEach((clan) => {
+			const option = communityNode('option', '', `${clan.name} [${clan.tag}]`);
+			option.value = clan.id;
+			clanStatusSelect.append(option);
+		});
+		clanStatusForm.hidden = !currentCommunityUser || clanStatusSelect.options.length < 2;
+
+		clanStatusFeed.replaceChildren();
+		if (!result.statuses.length) clanStatusFeed.append(communityNode('p', 'community-empty-state', 'No clan statuses yet. Start one for your squad.'));
+		result.statuses.forEach((status) => {
+			const card = communityNode('article', 'community-status-card');
+			const heading = communityNode('div', 'community-status-card-heading');
+			heading.append(communityNode('span', '', status.clanTag));
+			const author = document.createElement('div');
+			author.append(communityNode('strong', '', `${status.author} · ${status.clanName}`));
+			const time = communityNode('time', '', communityDate(status.createdAt));
+			time.dateTime = status.createdAt;
+			author.append(time);
+			heading.append(author);
+			card.append(heading, communityNode('p', '', status.message));
+			if (status.canDelete) {
+				const remove = communityNode('button', 'community-status-delete', status.isMine ? 'Remove my status' : 'Moderate status');
+				remove.type = 'button';
+				remove.dataset.deleteClanStatus = status.id;
+				card.append(remove);
+			}
+			clanStatusFeed.append(card);
+		});
+
+		if (currentCommunityUser) {
+			const mine = await communityRequest('/api/me/clans').catch(() => ({ clans: [] }));
+			const pending = (mine.clans || []).filter((clan) => clan.reviewStatus !== 'approved');
+			if (pending.length) {
+				const note = communityNode('p', 'community-form-message', pending.map((clan) => `${clan.name}: ${clan.reviewStatus}${clan.adminNote ? ` · ${clan.adminNote}` : ''}`).join(' | '));
+				clanList.prepend(note);
+			}
+		}
+	} catch (error) {
+		clanList.replaceChildren(communityNode('p', 'community-empty-state', `Clans could not load: ${error.message}`));
+	}
+};
+
+clanForm.addEventListener('submit', async (event) => {
+	event.preventDefault();
+	const submit = clanForm.querySelector('button[type="submit"]');
+	submit.disabled = true;
+	communityStatus(clanStatus, 'Sending clan to admin review…');
+	try {
+		const result = await communityRequest('/api/clans', { method: 'POST', body: JSON.stringify({ name: clanNameInput.value.trim(), tag: clanTagInput.value.trim(), platform: clanForm.elements.platform.value, about: clanForm.elements.about.value.trim() }) });
+		clanForm.reset();
+		communityStatus(clanStatus, result.message);
+		communityToast(result.message);
+		await loadCommunityClans();
+	} catch (error) {
+		communityStatus(clanStatus, error.message, true);
+		communityToast(error.message, true);
+	} finally { submit.disabled = false; }
+});
+
+clanList.addEventListener('click', async (event) => {
+	const button = event.target.closest('[data-clan-action]');
+	if (!button) return;
+	button.disabled = true;
+	try {
+		const method = button.dataset.clanAction === 'join' ? 'POST' : 'DELETE';
+		const result = await communityRequest(`/api/clans/${encodeURIComponent(button.dataset.clanId)}/join`, { method });
+		communityToast(result.message);
+		await loadCommunityClans();
+	} catch (error) { communityToast(error.message, true); button.disabled = false; }
+});
+
+clanStatusForm.addEventListener('submit', async (event) => {
+	event.preventDefault();
+	const clanId = clanStatusSelect.value;
+	const message = clanStatusInput.value.trim();
+	if (!clanId || !message) return communityStatus(clanStatusFeedback, 'Choose your clan and write a status first.', true);
+	const submit = clanStatusForm.querySelector('button[type="submit"]');
+	submit.disabled = true;
+	try {
+		const result = await communityRequest(`/api/clans/${encodeURIComponent(clanId)}/statuses`, { method: 'POST', body: JSON.stringify({ message }) });
+		clanStatusInput.value = '';
+		communityStatus(clanStatusFeedback, result.message);
+		await loadCommunityClans();
+	} catch (error) { communityStatus(clanStatusFeedback, error.message, true); }
+	finally { submit.disabled = false; }
+});
+
+clanStatusFeed.addEventListener('click', async (event) => {
+	const button = event.target.closest('[data-delete-clan-status]');
+	if (!button) return;
+	button.disabled = true;
+	try {
+		await communityRequest(`/api/clans/statuses/${encodeURIComponent(button.dataset.deleteClanStatus)}`, { method: 'DELETE' });
+		await loadCommunityClans();
+	} catch (error) { communityToast(error.message, true); button.disabled = false; }
+});
+document.querySelector('#community-clans-refresh')?.addEventListener('click', loadCommunityClans);
 
 clipForm.addEventListener('submit', async (event) => {
 	event.preventDefault();
@@ -877,10 +1033,13 @@ chatForm.addEventListener('submit', async (event) => {
 
 const startCommunity = async () => {
 	await setCommunitySession();
-	await Promise.all([loadCommunity(), loadCommunityChat()]);
+	await Promise.all([loadCommunity(), loadCommunityChat(), loadCommunityClans()]);
 	window.setInterval(() => {
 		if (document.visibilityState === 'visible') loadCommunityChat();
 	}, 8000);
+	window.setInterval(() => {
+		if (document.visibilityState === 'visible') loadCommunityClans();
+	}, 60000);
 };
 
 startCommunity();

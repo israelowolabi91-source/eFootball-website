@@ -2890,12 +2890,9 @@ const openProblemReportSheet = (match) => {
 	const chipGroup = makeMatchElement('div', 'report-reason-chips'); chipGroup.setAttribute('role','radiogroup'); chipGroup.setAttribute('aria-label','Problem reason');
 	reasons.forEach(([value,label], index) => { const chipLabel = makeMatchElement('label','report-reason-chip'); const radio = document.createElement('input'); radio.type='radio'; radio.name='reason'; radio.value=value; radio.required=true; radio.dataset.reasonLabel=label; radio.setAttribute('aria-label',label); if(index===0) radio.checked=true; chipLabel.append(radio,document.createTextNode(label)); chipGroup.append(chipLabel); });
 	const detailsLabel=makeMatchElement('label','','Details (optional)'); const details=document.createElement('textarea'); details.name='details'; details.maxLength=1000; details.placeholder='Add any helpful context.'; details.setAttribute('aria-label','Details about the match problem'); detailsLabel.append(details);
-	const evidenceLabel=makeMatchElement('label','match-evidence-field','Optional screenshot · JPG, PNG or WebP'); const evidence=document.createElement('input'); evidence.type='file'; evidence.accept='image/png,image/jpeg,image/webp'; evidence.setAttribute('aria-label','Optional report screenshot'); evidenceLabel.append(evidence);
-	const preview=makeMatchElement('img','report-evidence-preview'); preview.hidden=true; evidence.addEventListener('change',()=>{ const file=evidence.files?.[0]; if(!file)return; if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){evidence.value=''; preview.hidden=true; matchMessage(challengeStatusMessage,'Choose a JPG, PNG or WebP screenshot no larger than 5 MB.',true); return;} preview.src=URL.createObjectURL(file); preview.alt='Optional report screenshot preview'; preview.hidden=false; });
-	const note=makeMatchElement('p','report-attachment-note','The current report service accepts text only, so this optional screenshot stays on your device and will not be attached.'); note.setAttribute('role','note');
 	const send=makeMatchElement('button','challenge-primary-button','Send report'); send.type='submit';
 	const close=makeMatchElement('button','challenge-secondary-button','Cancel'); close.type='button'; close.addEventListener('click',()=>dialog.close());
-	form.append(chipGroup,detailsLabel,evidenceLabel,preview,note,makeMatchElement('p','match-inline-validation'),send,close);
+	form.append(chipGroup,detailsLabel,makeMatchElement('p','match-inline-validation'),send,close);
 	dialog.replaceChildren(form); if(typeof dialog.showModal==='function')dialog.showModal(); else dialog.setAttribute('open','');
 };
 
@@ -3151,6 +3148,9 @@ const renderMatchCards = (matches) => {
 				const rematch = makeMatchElement('a', 'challenge-primary-button', 'Rematch');
 				rematch.href = 'matches.html#challenges';
 				actions.append(rematch);
+				const shareHighlight = makeMatchElement('a', 'challenge-secondary-button', 'Share highlight in Community');
+				shareHighlight.href = `community.html?match=${encodeURIComponent(match.id)}#match-clips`;
+				actions.append(shareHighlight);
 			} else if (['disputed', 'pending-owner'].includes(match.status)) {
 				statePanel.append(makeMatchElement('p', 'post-kickoff-next-step', match.status === 'disputed'
 					? 'Your reports differ. An administrator will review the screenshots and contact both players with the next step.'

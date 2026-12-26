@@ -569,6 +569,17 @@
                 <div class="admin-cards-grid" id="tournaments-cards-grid">
                     <!-- Populated dynamically -->
                 </div>
+                <section class="admin-member-competitions" aria-labelledby="admin-member-competitions-title">
+                    <div class="admin-member-competitions-heading">
+                        <div>
+                            <span class="admin-card-kicker">MEMBER SUBMISSIONS</span>
+                            <h3 id="admin-member-competitions-title">Community leagues and tournaments</h3>
+                            <p>Review, edit, approve, pause, or decline member-created competitions. Changes control what appears in the public Tournament Hub.</p>
+                        </div>
+                        <button type="button" class="admin-action-btn secondary" id="admin-member-competitions-refresh">Refresh submissions</button>
+                    </div>
+                    <div id="admin-member-competitions-list" aria-live="polite"><p class="table-loading">Loading member submissions…</p></div>
+                </section>
             </section>
 
             <!-- TAB 6: CLUBS & STANDINGS -->
@@ -598,6 +609,13 @@
                         </tbody>
                     </table>
                 </div>
+                <section class="admin-clan-review" aria-labelledby="admin-clan-review-title">
+                    <div class="admin-member-competitions-heading">
+                        <div><span class="admin-card-kicker">COMMUNITY GROUPS</span><h3 id="admin-clan-review-title">Clan applications and settings</h3><p>Approve or pause clans, edit their public details, and send a private note to the organizer.</p></div>
+                        <button type="button" class="admin-action-btn secondary" id="admin-clans-refresh">Refresh clans</button>
+                    </div>
+                    <div id="admin-clans-list" aria-live="polite"><p class="table-loading">Loading clans…</p></div>
+                </section>
             </section>
 
             <section class="admin-tab-pane" id="pane-seasons">

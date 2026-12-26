@@ -17,7 +17,7 @@ Render provides persistent disk mounts and automatic SSL certificates (`https://
    - **Persistent Disk**: 1 GB mounted at `/var/data`
    - **Build Command**: `npm install`
    - **Start Command**: `node server.js`
-5. In the Environment Variables screen on Render, set the private values for `OWNER_EMAIL`, `OWNER_REVIEW_TOKEN`, `ADMIN_KEY`, `SMTP_USER`, `SMTP_PASS`, and `BASE_URL`. Generate new unique secrets in your hosting dashboard; never commit them to this repository.
+5. In the Environment Variables screen on Render, set the private values for `OWNER_EMAIL`, `OWNER_REVIEW_TOKEN`, `ADMIN_KEY`, `SMTP_USER`, and `SMTP_PASS`. `BASE_URL` is set to the canonical HTTPS domain in the blueprint; update it if you use a different verified public domain. Generate new unique secrets in your hosting dashboard; never commit them to this repository.
 6. Click **Apply**. Your website will be live in 2–3 minutes with automatic HTTPS.
 
 ---
@@ -68,6 +68,8 @@ Railway supports our [`Dockerfile`](./Dockerfile) and [`Procfile`](./Procfile).
 | `SMTP_SECURE` | `true` | SSL encryption flag |
 | `SMTP_USER` | Set in hosting environment | Sender address |
 | `SMTP_PASS` | Set in hosting environment | Provider-specific SMTP credential |
+
+Match invitations use a branded first-party handoff page. The private match token stays in the URL fragment, is saved in the recipient’s browser session, and is removed before sign-in. This prevents link scanners from receiving the access token in the HTTP request. Gmail can still classify an email or domain as spam based on sender reputation and authentication; application code cannot override those protections. Authenticate the domain used by `SMTP_FROM` with SPF and DKIM, publish a DMARC policy, and keep the visible sender domain aligned with the site domain. Google recommends SPF, DKIM, and DMARC for reliable delivery to Gmail.
 
 Any credentials previously stored in this file must be revoked and replaced in the hosting provider. Removing them from the current file does not erase them from prior Git history.
 

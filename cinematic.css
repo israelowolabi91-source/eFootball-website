@@ -1,0 +1,265 @@
+/* Cinematic league layer: atmosphere, motion, and focus across public pages. */
+:root {
+  --cinema-lime: #b9ef65;
+  --cinema-cyan: #75d8ed;
+  --cinema-ink: #06121c;
+  --cinema-line: rgba(198, 222, 237, .12);
+}
+
+html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+body.app-page {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--cinema-ink);
+  background-image:
+    radial-gradient(ellipse at 50% -22%, rgba(50, 105, 133, .19), transparent 50%),
+    linear-gradient(180deg, rgba(4, 14, 23, .18), transparent 35%);
+}
+body.app-page::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  opacity: .12;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+}
+
+.site-header {
+  border-bottom-color: rgba(197, 223, 236, .1);
+  background: rgba(5, 16, 25, .76);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  transition: background .28s ease, box-shadow .28s ease, border-color .28s ease;
+}
+.site-header.is-scrolled {
+  border-bottom-color: rgba(185, 239, 101, .18);
+  background: rgba(4, 13, 21, .94);
+  box-shadow: 0 12px 42px rgba(0, 0, 0, .25);
+}
+.brand-mark { box-shadow: 0 0 26px rgba(185, 239, 101, .11); }
+.navigation a { transition: color .2s ease, background .2s ease, transform .2s ease; }
+.navigation a:hover { transform: translateY(-1px); }
+.navigation a.active,
+.navigation a[aria-current="page"] { color: var(--cinema-lime); }
+
+.home-hero,
+.tournament-hero,
+.matches-hero,
+.rankings-hero,
+.community-hero,
+.play-hero {
+  position: relative;
+  isolation: isolate;
+}
+.home-hero::before,
+.tournament-hero::before,
+.matches-hero::before,
+.rankings-hero::before,
+.community-hero::before,
+.play-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: -7% -4% auto;
+  height: 120%;
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+  background: radial-gradient(ellipse at 58% 26%, rgba(108, 207, 222, .095), transparent 58%);
+  filter: blur(10px);
+}
+.home-hero-visual,
+.featured-tournament,
+.matches-featured {
+  border-color: rgba(185, 239, 101, .22);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .32), inset 0 1px rgba(255, 255, 255, .08);
+}
+.hero-pitch-lines::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(212, 238, 232, .18);
+  border-radius: 50%;
+  content: "";
+  transform: scale(.48);
+  pointer-events: none;
+}
+.hero-crest-wrap { filter: drop-shadow(0 0 28px rgba(185, 239, 101, .24)); }
+.hero-crest-glow { background: radial-gradient(circle, rgba(185, 239, 101, .27), transparent 67%); }
+
+.home-primary-action,
+.tournament-primary-cta,
+.header-action,
+.home-secondary-action {
+  transition: transform .22s ease, filter .22s ease, box-shadow .22s ease;
+}
+.home-primary-action:hover,
+.tournament-primary-cta:hover,
+.header-action:hover,
+.home-secondary-action:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .22);
+}
+
+.dashboard-card,
+.tourn-card,
+.member-event-card,
+.event-format-guide-card,
+.home-community-card,
+.news-card,
+.club-record-card,
+.table-panel,
+.standings-grid > *,
+.community-stat-card,
+.player-directory-card {
+  position: relative;
+  isolation: isolate;
+  border-color: var(--cinema-line);
+  transition: border-color .24s ease, transform .24s ease, box-shadow .24s ease;
+}
+.dashboard-card::before,
+.tourn-card::before,
+.member-event-card::before,
+.event-format-guide-card::before,
+.home-community-card::before,
+.news-card::before,
+.club-record-card::before,
+.table-panel::before,
+.player-directory-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(360px circle at var(--pointer-x, 50%) var(--pointer-y, 50%), rgba(185, 239, 101, .11), transparent 68%);
+  transition: opacity .2s ease;
+}
+.dashboard-card:hover,
+.member-event-card:hover,
+.home-community-card:hover,
+.news-card:hover,
+.club-record-card:hover,
+.table-panel:hover,
+.player-directory-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(185, 239, 101, .3);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, .2);
+}
+.dashboard-card:hover::before,
+.tourn-card:hover::before,
+.member-event-card:hover::before,
+.event-format-guide-card:hover::before,
+.home-community-card:hover::before,
+.news-card:hover::before,
+.club-record-card:hover::before,
+.table-panel:hover::before,
+.player-directory-card:hover::before { opacity: 1; }
+
+.tourn-header-badge,
+.eyebrow,
+.home-launcher-kicker { color: var(--cinema-lime); }
+.home-launcher,
+.dashboard-panel,
+.content-showcase,
+.standings-section,
+.news-section,
+.home-community-pulse,
+.event-format-guide,
+.tournament-list-section,
+.tournament-guide,
+.tournament-faq,
+.challenge-centre {
+  border-color: var(--cinema-line);
+}
+.section-head h2,
+.dashboard-heading h2,
+.event-format-guide-heading h2 { text-wrap: balance; }
+
+.competition-paths { width: min(1320px, calc(100% - 44px)); margin: 0 auto 42px; }
+.competition-paths-heading { display: flex; align-items: end; justify-content: space-between; gap: 26px; margin-bottom: 16px; }
+.competition-paths-heading .eyebrow { margin-bottom: 8px; }
+.competition-paths-heading h2 { margin: 0; color: #f4f7f7; font-size: clamp(1.55rem, 3.2vw, 2.5rem); letter-spacing: -.045em; }
+.competition-paths-heading > p { max-width: 410px; margin: 0 0 3px; color: #9aabba; font-size: .82rem; line-height: 1.65; }
+.competition-path-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.competition-path-card { position: relative; display: flex; min-height: 218px; flex-direction: column; align-items: flex-start; overflow: hidden; padding: clamp(17px, 2vw, 24px); border: 1px solid var(--cinema-line); border-radius: 16px; background: linear-gradient(145deg, rgba(15, 34, 48, .9), rgba(6, 19, 30, .92)); color: inherit; text-decoration: none; transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease; }
+.competition-path-card::after { position: absolute; right: -55px; bottom: -75px; width: 170px; height: 170px; border: 1px solid rgba(185,239,101,.1); border-radius: 50%; box-shadow: 0 0 0 21px rgba(185,239,101,.025), 0 0 0 43px rgba(117,216,237,.02); content: ""; pointer-events: none; }
+.competition-path-card:hover { transform: translateY(-4px); border-color: rgba(185,239,101,.36); box-shadow: 0 20px 55px rgba(0,0,0,.23); }
+.competition-path-index { color: #96a8b7; font-size: .62rem; font-weight: 850; letter-spacing: .11em; }
+.competition-path-icon { display: grid; width: 34px; height: 34px; place-items: center; margin: 14px 0 10px; border: 1px solid rgba(185,239,101,.22); border-radius: 10px; background: rgba(185,239,101,.075); color: var(--cinema-lime); font-size: 1rem; }
+.competition-path-card h3 { margin: 0 0 6px; color: #f5f8f8; font-size: 1rem; letter-spacing: -.02em; }
+.competition-path-card p { max-width: 360px; margin: 0 0 15px; color: #9eafbb; font-size: .76rem; line-height: 1.55; }
+.competition-path-link { display: flex; align-items: center; gap: 7px; margin-top: auto; color: var(--cinema-lime); font-size: .7rem; font-weight: 800; }
+@media (max-width: 780px) {
+  .competition-paths-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .competition-path-grid { grid-template-columns: 1fr; }
+  .competition-path-card { min-height: 0; }
+}
+
+.member-tournament-form input:focus-visible,
+.member-tournament-form select:focus-visible,
+.member-tournament-form textarea:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cinema-lime);
+  outline-offset: 3px;
+}
+
+.cinematic-scroll-progress {
+  position: fixed;
+  z-index: 2000;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--cinema-lime), var(--cinema-cyan));
+  box-shadow: 0 0 12px rgba(185, 239, 101, .6);
+}
+.cinematic-reveal { opacity: 1; transform: none; }
+.motion-ready .cinematic-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity .65s cubic-bezier(.2,.65,.25,1), transform .65s cubic-bezier(.2,.65,.25,1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.motion-ready .cinematic-reveal.is-visible { opacity: 1; transform: translate3d(0, 0, 0); }
+.motion-ready .home-hero-visual { animation: cinematic-arrive .9s cubic-bezier(.2,.75,.25,1) both; }
+.motion-ready .hero-crest-wrap { animation: cinematic-float 6s ease-in-out infinite; }
+.motion-ready .hero-orbit-one { animation: orbit-breathe 7s ease-in-out infinite; }
+.motion-ready .hero-orbit-two { animation: orbit-breathe 9s ease-in-out -3s infinite reverse; }
+.motion-ready .home-hero-visual::after,
+.motion-ready .tournament-hero::after {
+  position: absolute;
+  z-index: 1;
+  inset: -25% auto -25% -45%;
+  width: 26%;
+  content: "";
+  pointer-events: none;
+  transform: skewX(-19deg);
+  background: linear-gradient(90deg, transparent, rgba(204, 246, 237, .075), transparent);
+  animation: cinematic-sweep 8s ease-in-out 1.2s infinite;
+}
+
+@keyframes cinematic-arrive { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); } to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes cinematic-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes orbit-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+@keyframes cinematic-sweep { 0%, 68%, 100% { left: -45%; } 82% { left: 130%; } }
+
+@media (max-width: 720px) {
+  html { scroll-padding-top: 76px; }
+  .cinematic-scroll-progress { height: 2px; }
+  .motion-ready .cinematic-reveal { transform: translate3d(0, 10px, 0); }
+  .home-hero-visual::after,
+  .tournament-hero::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .motion-ready .cinematic-reveal { opacity: 1; transform: none; }
+}

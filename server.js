@@ -17,7 +17,14 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
+const configuredBaseUrl = String(process.env.BASE_URL || (process.env.NODE_ENV === 'production' ? 'https://tim-efootball.com' : `http://localhost:${PORT}`)).trim().replace(/\/+$/, '');
+let parsedBaseUrl;
+try { parsedBaseUrl = new URL(configuredBaseUrl); }
+catch { throw new Error('BASE_URL must be a valid absolute URL for public site and email links.'); }
+if (process.env.NODE_ENV === 'production' && parsedBaseUrl.protocol !== 'https:') {
+  throw new Error('BASE_URL must use HTTPS in production so email and match links use a trusted secure origin.');
+}
+const BASE_URL = parsedBaseUrl.origin;
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const USERS_FILE = process.env.USERS_FILE || path.join(DATA_DIR, 'users.json');
@@ -63,6 +70,60 @@ database.exec(`
     content_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS member_tournaments (
+    id TEXT PRIMARY KEY,
+    owner_email TEXT NOT NULL COLLATE NOCASE,
+    owner_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    format TEXT NOT NULL,
+    player_limit INTEGER NOT NULL,
+    starts_at TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    event_kind TEXT NOT NULL DEFAULT 'tournament',
+    platform TEXT NOT NULL DEFAULT 'Any platform',
+    registration_deadline TEXT NOT NULL DEFAULT '',
+    prize TEXT NOT NULL DEFAULT '',
+    rules TEXT NOT NULL DEFAULT '',
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    review_status TEXT NOT NULL DEFAULT 'pending',
+    admin_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_member_tournaments_created ON member_tournaments(created_at DESC);
+  CREATE TABLE IF NOT EXISTS member_tournament_entries (
+    tournament_id TEXT NOT NULL REFERENCES member_tournaments(id) ON DELETE CASCADE,
+    user_email TEXT NOT NULL COLLATE NOCASE,
+    player_name TEXT NOT NULL,
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (tournament_id, user_email)
+  );
+  CREATE TABLE IF NOT EXISTS clans (
+    id TEXT PRIMARY KEY,
+    owner_email TEXT NOT NULL COLLATE NOCASE,
+    name TEXT NOT NULL,
+    tag TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    about TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT 'Any platform',
+    review_status TEXT NOT NULL DEFAULT 'pending',
+    admin_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS clan_members (
+    clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    user_email TEXT NOT NULL COLLATE NOCASE,
+    member_role TEXT NOT NULL DEFAULT 'member',
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (clan_id, user_email)
+  );
+  CREATE TABLE IF NOT EXISTS clan_statuses (
+    id TEXT PRIMARY KEY,
+    clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    author_email TEXT NOT NULL COLLATE NOCASE,
+    message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 500),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_clan_statuses_expiry ON clan_statuses(expires_at DESC);
   CREATE TABLE IF NOT EXISTS users (
     email TEXT PRIMARY KEY COLLATE NOCASE,
     name TEXT NOT NULL,
@@ -191,6 +252,20 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS idx_profile_feedback_created
     ON profile_feedback (created_at DESC);
 `);
+const memberTournamentColumns = new Set(database.pragma('table_info(member_tournaments)').map((column) => column.name));
+const memberTournamentColumnMigrations = {
+  event_kind: "TEXT NOT NULL DEFAULT 'tournament'",
+  platform: "TEXT NOT NULL DEFAULT 'Any platform'",
+  registration_deadline: "TEXT NOT NULL DEFAULT ''",
+  prize: "TEXT NOT NULL DEFAULT ''",
+  rules: "TEXT NOT NULL DEFAULT ''",
+  settings_json: "TEXT NOT NULL DEFAULT '{}'",
+  review_status: "TEXT NOT NULL DEFAULT 'pending'",
+  admin_note: "TEXT NOT NULL DEFAULT ''"
+};
+for (const [column, definition] of Object.entries(memberTournamentColumnMigrations)) {
+  if (!memberTournamentColumns.has(column)) database.exec(`ALTER TABLE member_tournaments ADD COLUMN ${column} ${definition}`);
+}
 const communityPostColumns = new Set(database.pragma('table_info(community_posts)').map((column) => column.name));
 if (!communityPostColumns.has('tags')) database.exec("ALTER TABLE community_posts ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
 if (!communityPostColumns.has('is_pinned')) database.exec('ALTER TABLE community_posts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
@@ -997,7 +1072,9 @@ const formatMatchTime = (value, timeZone) => new Date(value).toLocaleString('en-
   timeZone: normalizedTimeZone(timeZone) || 'UTC'
 });
 const privateMatchUrl = (matchId, token) =>
-  `${BASE_URL}/matches.html?match=${encodeURIComponent(matchId)}&access=${encodeURIComponent(token)}#challenges`;
+  `${BASE_URL}/match-access.html#match=${encodeURIComponent(matchId)}&access=${encodeURIComponent(token)}`;
+const privateOwnerReviewUrl = (token) =>
+  `${BASE_URL}/match-access.html#owner=${encodeURIComponent(token)}`;
 const notifyMatchParticipant = async (match, recipient, { subject, title, message, renderEmail }) => {
   const token = createToken();
   const link = privateMatchUrl(match.id, token);
@@ -1254,6 +1331,13 @@ const communityClipRateLimit = rateLimit({
   legacyHeaders: false,
   message: { message: 'You have reached the clip sharing limit. Try again later.' }
 });
+const clanStatusRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'You have posted a lot of clan updates today. Try again later.' }
+});
 const adminLoginRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -1366,17 +1450,17 @@ app.use((req, res, next) => {
   const publicHtml = new Set([
     '/index.html', '/tournaments.html', '/rankings.html', '/play.html',
     '/matches.html', '/community.html', '/cup.html', '/login.html', '/signup.html',
-    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html'
+    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html', '/match-access.html'
   ]);
   const publicAssets = new Set([
-    '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css',
+    '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css', '/cinematic.css', '/cinematic.js', '/match-access.js',
     '/sw.js', '/favicon.png', '/kicki.svg', '/manifest.webmanifest'
   ]);
   const publicFile = publicHtml.has(normalized) ||
     publicAssets.has(normalized) ||
     /^\/images\/[\w./-]+\.(?:png|jpg|jpeg|webp|svg|ico)$/.test(normalized);
   if (!['GET', 'HEAD'].includes(req.method)) return next();
-  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html']);
+  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html', '/match-access.html']);
   if (publicHtml.has(normalized) && !authLandingPages.has(normalized) && !findSessionUser(req, readUsers())) {
     const requestedPath = req.originalUrl.length <= 2048 ? req.originalUrl : '/index.html';
     return res.redirect(302, `/login.html?next=${encodeURIComponent(requestedPath)}`);
@@ -2778,7 +2862,7 @@ app.post('/api/matches/:id/result', async (req, res) => {
       await sendEmail({
         to: OWNER_EMAIL,
         subject: `Disputed match result needs review: ${users[match.challengerEmail]?.gamerTag || 'Player'} vs ${users[match.opponentEmail]?.gamerTag || 'Player'}`,
-        html: emailLayout(match.status === 'disputed' ? 'Disputed match result awaiting review' : 'Player result awaiting verification', `Review both player screenshots and verify the final score in the owner panel. ${match.status === 'disputed' ? 'The submitted score reports differ.' : 'Both submitted score reports match.'}`, `${BASE_URL}/matches.html?owner=${encodeURIComponent(OWNER_REVIEW_TOKEN)}#challenges`, 'Review result', '', 'This private owner link grants access to match review. Keep it secret; change OWNER_REVIEW_TOKEN to revoke old links.')
+        html: emailLayout(match.status === 'disputed' ? 'Disputed match result awaiting review' : 'Player result awaiting verification', `Review both player screenshots and verify the final score in the owner panel. ${match.status === 'disputed' ? 'The submitted score reports differ.' : 'Both submitted score reports match.'}`, privateOwnerReviewUrl(OWNER_REVIEW_TOKEN), 'Review result', '', 'This private owner link grants access to match review. Keep it secret; change OWNER_REVIEW_TOKEN to revoke old links.')
       });
       ownerNotified = true;
     } catch (error) {
@@ -3690,6 +3774,133 @@ app.get('/api/site/tournaments', (req, res) => {
   res.json({ ok: true, tournaments: visible });
 });
 
+app.get('/api/member-tournaments', (req, res) => {
+  const user = authenticatedUser(req);
+  const tournaments = database.prepare(`SELECT t.id, t.owner_name AS organizer, t.owner_email AS ownerEmail, t.title, t.event_kind AS eventKind, t.format, t.platform, t.player_limit AS playerLimit, t.starts_at AS startsAt, t.registration_deadline AS registrationDeadline, t.prize, t.details, t.rules, t.settings_json AS settingsJson, t.review_status AS reviewStatus, t.admin_note AS adminNote, t.created_at AS createdAt, COUNT(e.user_email) AS entrantCount, MAX(CASE WHEN e.user_email = ? THEN 1 ELSE 0 END) AS joined, MAX(CASE WHEN t.owner_email = ? THEN 1 ELSE 0 END) AS isOrganizer FROM member_tournaments t LEFT JOIN member_tournament_entries e ON e.tournament_id = t.id WHERE t.review_status = 'approved' OR t.owner_email = ? GROUP BY t.id ORDER BY t.created_at DESC LIMIT 100`).all(user?.email || '', user?.email || '', user?.email || '');
+  tournaments.forEach((tournament) => {
+    delete tournament.ownerEmail;
+    if (!tournament.isOrganizer) tournament.adminNote = '';
+    try { tournament.settings = JSON.parse(tournament.settingsJson || '{}'); } catch { tournament.settings = {}; }
+    delete tournament.settingsJson;
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, tournaments });
+});
+
+app.post('/api/member-tournaments/:id/join', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to join this tournament.' });
+  const tournament = database.prepare('SELECT id, owner_email, player_limit, registration_deadline, review_status AS reviewStatus FROM member_tournaments WHERE id = ?').get(req.params.id);
+  if (!tournament) return res.status(404).json({ message: 'This community tournament is no longer available.' });
+  if (tournament.reviewStatus !== 'approved') return res.status(409).json({ message: 'This tournament is waiting for administrator approval.' });
+  if (tournament.registration_deadline && Date.parse(`${tournament.registration_deadline}T23:59:59Z`) < Date.now()) return res.status(409).json({ message: 'Registration for this tournament has closed.' });
+  if (tournament.owner_email.toLowerCase() === user.email.toLowerCase()) return res.status(409).json({ message: 'You organize this tournament already.' });
+  const count = database.prepare('SELECT COUNT(*) AS count FROM member_tournament_entries WHERE tournament_id = ?').get(tournament.id).count;
+  if (count >= tournament.player_limit) return res.status(409).json({ message: 'This tournament has reached its player limit.' });
+  const playerName = String(user.gamerTag || user.gamerName || user.firstName || user.name || 'League player').slice(0, 80);
+  try {
+    database.prepare('INSERT INTO member_tournament_entries (tournament_id, user_email, player_name, joined_at) VALUES (?, ?, ?, ?)').run(tournament.id, user.email, playerName, new Date().toISOString());
+  } catch (error) {
+    if (String(error.code || '').startsWith('SQLITE_CONSTRAINT')) return res.status(409).json({ message: 'You have already joined this tournament.' });
+    throw error;
+  }
+  res.status(201).json({ ok: true, message: 'You joined the tournament. Contact the organizer using the meetup details.' });
+});
+
+app.delete('/api/member-tournaments/:id/join', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to manage your tournament entry.' });
+  const result = database.prepare('DELETE FROM member_tournament_entries WHERE tournament_id = ? AND user_email = ?').run(req.params.id, user.email);
+  if (!result.changes) return res.status(404).json({ message: 'You are not entered in this tournament.' });
+  res.json({ ok: true, message: 'Your tournament entry was withdrawn.' });
+});
+
+app.post('/api/member-tournaments', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to organize a tournament.' });
+  const title = String(req.body?.title || '').trim().slice(0, 70);
+  const eventKind = String(req.body?.eventKind || 'tournament').trim();
+  const format = String(req.body?.format || '').trim().slice(0, 80);
+  const platform = String(req.body?.platform || 'Any platform').trim().slice(0, 80);
+  const playerLimit = Number.parseInt(req.body?.playerLimit, 10);
+  const startsAt = String(req.body?.startsAt || '').trim().slice(0, 40);
+  const registrationDeadline = String(req.body?.registrationDeadline || '').trim().slice(0, 40);
+  const prize = String(req.body?.prize || '').trim().slice(0, 120);
+  const details = String(req.body?.details || '').trim().slice(0, 500);
+  const rules = String(req.body?.rules || '').trim().slice(0, 3000);
+  const settingsInput = req.body?.settings && typeof req.body.settings === 'object' && !Array.isArray(req.body.settings) ? req.body.settings : {};
+  const settings = {
+    legs: [1, 2].includes(Number(settingsInput.legs)) ? Number(settingsInput.legs) : 1,
+    groupCount: Math.min(16, Math.max(2, Number.parseInt(settingsInput.groupCount, 10) || 4)),
+    qualifiers: Math.min(8, Math.max(1, Number.parseInt(settingsInput.qualifiers, 10) || 2)),
+    matchLength: Math.min(30, Math.max(6, Number.parseInt(settingsInput.matchLength, 10) || 10)),
+    pointsWin: Math.min(10, Math.max(0, Number.parseInt(settingsInput.pointsWin, 10) || 3)),
+    pointsDraw: Math.min(10, Math.max(0, Number.parseInt(settingsInput.pointsDraw, 10) || 1)),
+    pointsLoss: Math.min(10, Math.max(0, Number.parseInt(settingsInput.pointsLoss, 10) || 0)),
+    tieBreakers: String(settingsInput.tieBreakers || 'Points, goal difference, goals scored, head-to-head').trim().slice(0, 200)
+  };
+  const validDate = (value) => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)));
+  if (title.length < 3) return res.status(400).json({ message: 'Give your tournament a name (at least 3 characters).' });
+  if (!['league', 'tournament', 'cup', 'ladder', 'community', 'custom'].includes(eventKind)) return res.status(400).json({ message: 'Choose a valid competition type.' });
+  if (format.length < 3) return res.status(400).json({ message: 'Describe the competition format.' });
+  if (!Number.isInteger(playerLimit) || playerLimit < 2 || playerLimit > 128) return res.status(400).json({ message: 'Choose a field size between 2 and 128 players.' });
+  if (!validDate(startsAt) || !validDate(registrationDeadline)) return res.status(400).json({ message: 'Choose valid competition dates.' });
+  const id = `member-tourn-${crypto.randomBytes(9).toString('hex')}`;
+  const ownerName = String(user.gamerTag || user.gamerName || user.firstName || user.name || 'League player').slice(0, 80);
+  database.prepare('INSERT INTO member_tournaments (id, owner_email, owner_name, title, event_kind, format, platform, player_limit, starts_at, registration_deadline, prize, details, rules, settings_json, review_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, user.email, ownerName, title, eventKind, format, platform, playerLimit, startsAt, registrationDeadline, prize, details, rules, JSON.stringify(settings), 'pending', new Date().toISOString());
+  res.status(201).json({ ok: true, message: 'Your competition was sent to administrators for review. It will appear publicly when approved.', id, reviewStatus: 'pending' });
+});
+
+app.get('/api/admin/member-tournaments', requireAdmin, (req, res) => {
+  const tournaments = database.prepare(`SELECT t.id, t.owner_name AS organizer, t.title, t.event_kind AS eventKind, t.format, t.platform, t.player_limit AS playerLimit, t.starts_at AS startsAt, t.registration_deadline AS registrationDeadline, t.prize, t.details, t.rules, t.settings_json AS settingsJson, t.review_status AS reviewStatus, t.admin_note AS adminNote, t.created_at AS createdAt, COUNT(e.user_email) AS entrantCount FROM member_tournaments t LEFT JOIN member_tournament_entries e ON e.tournament_id = t.id GROUP BY t.id ORDER BY CASE t.review_status WHEN 'pending' THEN 0 ELSE 1 END, t.created_at DESC LIMIT 200`).all().map((event) => {
+    try { event.settings = JSON.parse(event.settingsJson || '{}'); } catch { event.settings = {}; }
+    delete event.settingsJson;
+    return event;
+  });
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, tournaments });
+});
+
+app.patch('/api/admin/member-tournaments/:id', requireAdmin, (req, res) => {
+  const event = database.prepare('SELECT * FROM member_tournaments WHERE id = ?').get(req.params.id);
+  if (!event) return res.status(404).json({ message: 'Member competition not found.' });
+  const title = String(req.body?.title ?? event.title).trim().slice(0, 70);
+  const eventKind = String(req.body?.eventKind ?? event.event_kind);
+  const format = String(req.body?.format ?? event.format).trim().slice(0, 80);
+  const platform = String(req.body?.platform ?? event.platform).trim().slice(0, 80);
+  const playerLimit = Number.parseInt(req.body?.playerLimit ?? event.player_limit, 10);
+  const startsAt = String(req.body?.startsAt ?? event.starts_at).trim().slice(0, 40);
+  const registrationDeadline = String(req.body?.registrationDeadline ?? event.registration_deadline).trim().slice(0, 40);
+  const prize = String(req.body?.prize ?? event.prize).trim().slice(0, 120);
+  const details = String(req.body?.details ?? event.details).trim().slice(0, 500);
+  const rules = String(req.body?.rules ?? event.rules).trim().slice(0, 3000);
+  const adminNote = String(req.body?.adminNote ?? event.admin_note).trim().slice(0, 500);
+  const reviewStatus = String(req.body?.reviewStatus ?? event.review_status);
+  if (title.length < 3 || format.length < 3 || !Number.isInteger(playerLimit) || playerLimit < 2 || playerLimit > 128) return res.status(400).json({ message: 'Name, format, and player limit must be valid.' });
+  if (!['league', 'tournament', 'cup', 'ladder', 'community', 'custom'].includes(eventKind)) return res.status(400).json({ message: 'Choose a valid competition type.' });
+  if (!['pending', 'approved', 'rejected', 'paused'].includes(reviewStatus)) return res.status(400).json({ message: 'Choose a valid review status.' });
+  const validDate = (value) => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)));
+  if (!validDate(startsAt) || !validDate(registrationDeadline)) return res.status(400).json({ message: 'Choose valid competition dates.' });
+  const entrantCount = database.prepare('SELECT COUNT(*) AS count FROM member_tournament_entries WHERE tournament_id = ?').get(event.id).count;
+  if (playerLimit < entrantCount) return res.status(409).json({ message: `Player limit cannot be lower than the ${entrantCount} existing entrants.` });
+  const settingsInput = req.body?.settings && typeof req.body.settings === 'object' && !Array.isArray(req.body.settings) ? req.body.settings : JSON.parse(event.settings_json || '{}');
+  const boundedSetting = (value, fallback, min, max) => Math.min(max, Math.max(min, Number.parseInt(value, 10) || fallback));
+  const settings = {
+    legs: [1, 2].includes(Number(settingsInput.legs)) ? Number(settingsInput.legs) : 1,
+    groupCount: boundedSetting(settingsInput.groupCount, 4, 2, 16),
+    qualifiers: boundedSetting(settingsInput.qualifiers, 2, 1, 8),
+    matchLength: boundedSetting(settingsInput.matchLength, 10, 6, 30),
+    pointsWin: boundedSetting(settingsInput.pointsWin, 3, 0, 10),
+    pointsDraw: boundedSetting(settingsInput.pointsDraw, 1, 0, 10),
+    pointsLoss: boundedSetting(settingsInput.pointsLoss, 0, 0, 10),
+    tieBreakers: String(settingsInput.tieBreakers || 'Points, goal difference, goals scored, head-to-head').trim().slice(0, 200)
+  };
+  database.prepare('UPDATE member_tournaments SET title = ?, event_kind = ?, format = ?, platform = ?, player_limit = ?, starts_at = ?, registration_deadline = ?, prize = ?, details = ?, rules = ?, settings_json = ?, review_status = ?, admin_note = ? WHERE id = ?')
+    .run(title, eventKind, format, platform, playerLimit, startsAt, registrationDeadline, prize, details, rules, JSON.stringify(settings), reviewStatus, adminNote, event.id);
+  res.json({ ok: true, message: 'Member competition updated.', reviewStatus });
+});
+
 app.get('/api/site/cup', (req, res) => {
   const tournaments = getSiteContent('tournaments', []);
   const event = tournaments.find((tournament) => tournament.published !== false && tournament.featuredCup === true) || null;
@@ -3701,6 +3912,131 @@ app.get('/api/site/cup', (req, res) => {
 app.get('/api/site/clubs', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=30');
   res.json({ ok: true, clubs: getPublicClubs(readUsers()) });
+});
+
+app.get('/api/site/clans', (req, res) => {
+  const user = authenticatedUser(req);
+  const email = user?.email || '';
+  const clans = database.prepare(`SELECT c.id, c.name, c.tag, c.about, c.platform, c.created_at AS createdAt, COUNT(cm.user_email) AS memberCount, MAX(CASE WHEN cm.user_email = ? THEN 1 ELSE 0 END) AS isMember, MAX(CASE WHEN c.owner_email = ? THEN 1 ELSE 0 END) AS isOwner FROM clans c LEFT JOIN clan_members cm ON cm.clan_id = c.id WHERE c.review_status = 'approved' GROUP BY c.id ORDER BY memberCount DESC, c.name COLLATE NOCASE`).all(email, email);
+  const statuses = database.prepare(`SELECT s.id, s.clan_id AS clanId, c.name AS clanName, c.tag AS clanTag, s.author_email AS authorEmail, s.message, s.created_at AS createdAt, s.expires_at AS expiresAt FROM clan_statuses s JOIN clans c ON c.id = s.clan_id WHERE c.review_status = 'approved' AND s.expires_at > ? ORDER BY s.created_at DESC LIMIT 100`).all(new Date().toISOString());
+  const users = readUsers();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, clans, statuses: statuses.map((status) => ({
+    ...status,
+    author: users[status.authorEmail]?.gamerTag || users[status.authorEmail]?.gamerName || 'League player',
+    isMine: status.authorEmail.toLowerCase() === email.toLowerCase(),
+    canDelete: status.authorEmail.toLowerCase() === email.toLowerCase() || Boolean(user?.role === 'admin')
+  })).map(({ authorEmail, ...status }) => status) });
+});
+
+app.get('/api/me/clans', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to view your clans.' });
+  const clans = database.prepare(`SELECT c.id, c.name, c.tag, c.review_status AS reviewStatus, CASE WHEN c.owner_email = ? THEN c.admin_note ELSE '' END AS adminNote, cm.member_role AS role FROM clans c LEFT JOIN clan_members cm ON cm.clan_id = c.id AND cm.user_email = ? WHERE cm.user_email = ? OR c.owner_email = ? ORDER BY c.created_at DESC`).all(user.email, user.email, user.email, user.email);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, clans });
+});
+
+app.post('/api/clans', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to create a clan.' });
+  const name = String(req.body?.name || '').trim().slice(0, 40);
+  const tag = String(req.body?.tag || '').trim().toUpperCase().slice(0, 8);
+  const about = String(req.body?.about || '').trim().slice(0, 250);
+  const platform = String(req.body?.platform || 'Any platform').trim().slice(0, 80);
+  if (name.length < 3) return res.status(400).json({ message: 'Clan name must be at least 3 characters.' });
+  if (!/^[A-Z0-9]{2,8}$/.test(tag)) return res.status(400).json({ message: 'Clan tag must contain 2 to 8 letters or numbers.' });
+  if (!platform) return res.status(400).json({ message: 'Choose a platform.' });
+  const id = `clan-${crypto.randomBytes(9).toString('hex')}`;
+  const now = new Date().toISOString();
+  try {
+    const createClan = database.transaction(() => {
+      database.prepare('INSERT INTO clans (id, owner_email, name, tag, about, platform, review_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, user.email, name, tag, about, platform, 'pending', now);
+      database.prepare('INSERT INTO clan_members (clan_id, user_email, member_role, joined_at) VALUES (?, ?, ?, ?)').run(id, user.email, 'owner', now);
+    });
+    createClan();
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'That clan tag is already in use. Choose another.' });
+    throw error;
+  }
+  res.status(201).json({ ok: true, id, reviewStatus: 'pending', message: 'Your clan was sent to administrators for review.' });
+});
+
+app.post('/api/clans/:id/join', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to join a clan.' });
+  const clan = database.prepare('SELECT id, review_status AS reviewStatus FROM clans WHERE id = ?').get(req.params.id);
+  if (!clan || clan.reviewStatus !== 'approved') return res.status(404).json({ message: 'This clan is not available to join.' });
+  try {
+    database.prepare('INSERT INTO clan_members (clan_id, user_email, member_role, joined_at) VALUES (?, ?, ?, ?)').run(clan.id, user.email, 'member', new Date().toISOString());
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You are already in this clan.' });
+    throw error;
+  }
+  res.status(201).json({ ok: true, message: 'You joined the clan.' });
+});
+
+app.delete('/api/clans/:id/join', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to leave a clan.' });
+  const membership = database.prepare('SELECT member_role AS role FROM clan_members WHERE clan_id = ? AND user_email = ?').get(req.params.id, user.email);
+  if (!membership) return res.status(404).json({ message: 'You are not a member of this clan.' });
+  if (membership.role === 'owner') return res.status(409).json({ message: 'The clan owner cannot leave the clan. Ask an administrator to transfer or close it.' });
+  database.prepare('DELETE FROM clan_members WHERE clan_id = ? AND user_email = ?').run(req.params.id, user.email);
+  res.json({ ok: true, message: 'You left the clan.' });
+});
+
+app.post('/api/clans/:id/statuses', clanStatusRateLimit, (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to post a clan status.' });
+  const clan = database.prepare('SELECT id, review_status FROM clans WHERE id = ?').get(req.params.id);
+  if (!clan || clan.review_status !== 'approved') return res.status(404).json({ message: 'This clan is not available.' });
+  const member = database.prepare('SELECT 1 FROM clan_members WHERE clan_id = ? AND user_email = ?').get(clan.id, user.email);
+  if (!member) return res.status(403).json({ message: 'Join this clan before posting a status.' });
+  const message = String(req.body?.message || '').trim().slice(0, 500);
+  if (!message) return res.status(400).json({ message: 'Write a status before posting.' });
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  database.prepare('INSERT INTO clan_statuses (id, clan_id, author_email, message, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(id, clan.id, user.email, message, new Date(now).toISOString(), new Date(now + 24 * 60 * 60 * 1000).toISOString());
+  res.status(201).json({ ok: true, id, message: 'Your clan status is live for 24 hours.' });
+});
+
+app.delete('/api/clans/statuses/:id', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to remove a clan status.' });
+  const status = database.prepare('SELECT id, author_email FROM clan_statuses WHERE id = ?').get(req.params.id);
+  if (!status) return res.status(404).json({ message: 'Clan status not found.' });
+  const isAdmin = user.role === 'admin' || Boolean(OWNER_EMAIL && user.email.toLowerCase() === OWNER_EMAIL);
+  if (status.author_email.toLowerCase() !== user.email.toLowerCase() && !isAdmin) return res.status(403).json({ message: 'You can only remove your own status.' });
+  database.prepare('DELETE FROM clan_statuses WHERE id = ?').run(status.id);
+  res.json({ ok: true, message: 'Clan status removed.' });
+});
+
+app.get('/api/admin/clans', requireAdmin, (req, res) => {
+  const clans = database.prepare(`SELECT c.id, c.name, c.tag, c.about, c.platform, c.review_status AS reviewStatus, c.admin_note AS adminNote, c.created_at AS createdAt, COUNT(cm.user_email) AS memberCount FROM clans c LEFT JOIN clan_members cm ON cm.clan_id = c.id GROUP BY c.id ORDER BY CASE c.review_status WHEN 'pending' THEN 0 ELSE 1 END, c.created_at DESC LIMIT 200`).all();
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, clans });
+});
+
+app.patch('/api/admin/clans/:id', requireAdmin, (req, res) => {
+  const clan = database.prepare('SELECT id FROM clans WHERE id = ?').get(req.params.id);
+  if (!clan) return res.status(404).json({ message: 'Clan not found.' });
+  const name = String(req.body?.name || '').trim().slice(0, 40);
+  const tag = String(req.body?.tag || '').trim().toUpperCase().slice(0, 8);
+  const about = String(req.body?.about || '').trim().slice(0, 250);
+  const platform = String(req.body?.platform || 'Any platform').trim().slice(0, 80);
+  const adminNote = String(req.body?.adminNote || '').trim().slice(0, 500);
+  const reviewStatus = String(req.body?.reviewStatus || 'pending');
+  if (name.length < 3 || !/^[A-Z0-9]{2,8}$/.test(tag) || !platform) return res.status(400).json({ message: 'Clan name, tag, and platform must be valid.' });
+  if (!['pending', 'approved', 'rejected', 'paused'].includes(reviewStatus)) return res.status(400).json({ message: 'Choose a valid review status.' });
+  try {
+    database.prepare('UPDATE clans SET name = ?, tag = ?, about = ?, platform = ?, review_status = ?, admin_note = ? WHERE id = ?').run(name, tag, about, platform, reviewStatus, adminNote, clan.id);
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'That clan tag is already in use.' });
+    throw error;
+  }
+  res.json({ ok: true, message: 'Clan settings and approval status updated.' });
 });
 
 app.get('/api/site/seasons', (req, res) => {
