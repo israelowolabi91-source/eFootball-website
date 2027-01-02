@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const express = require('express');
-const Database = require('better-sqlite3');
+const Database = require('./postgres-sync');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
 const nodemailer = require('nodemailer');
@@ -17,7 +17,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT || 3000);
-const configuredBaseUrl = String(process.env.BASE_URL || (process.env.NODE_ENV === 'production' ? 'https://tim-efootball.com' : `http://localhost:${PORT}`)).trim().replace(/\/+$/, '');
+const configuredBaseUrl = String(process.env.BASE_URL || `http://localhost:${PORT}`).trim().replace(/\/+$/, '');
 let parsedBaseUrl;
 try { parsedBaseUrl = new URL(configuredBaseUrl); }
 catch { throw new Error('BASE_URL must be a valid absolute URL for public site and email links.'); }
@@ -28,7 +28,7 @@ const BASE_URL = parsedBaseUrl.origin;
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const USERS_FILE = process.env.USERS_FILE || path.join(DATA_DIR, 'users.json');
-const DATABASE_FILE = process.env.DATABASE_FILE || path.join(DATA_DIR, 'efootball.sqlite');
+const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
 const MATCHES_FILE = process.env.MATCHES_FILE || path.join(DATA_DIR, 'challenges.json');
 const EVIDENCE_DIR = process.env.MATCH_EVIDENCE_DIR || path.join(DATA_DIR, 'match-evidence');
 const PROFILE_PHOTO_DIR = process.env.PROFILE_PHOTO_DIR || path.join(DATA_DIR, 'player-photos');
@@ -53,9 +53,25 @@ const loginFailures = new Map();
 const challengeRequestsByIp = new Map();
 const challengeRequestsByUser = new Map();
 const resendRequestsByMatch = new Map();
+const cloudinaryConfigured = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+const uploadToCloudinary = async (contents, contentType, resourceType = 'image') => {
+  if (!cloudinaryConfigured) throw new Error('Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.');
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = 'tim-efootball-league';
+  const signature = crypto.createHash('sha1').update(`folder=${folder}&timestamp=${timestamp}${process.env.CLOUDINARY_API_SECRET}`).digest('hex');
+  const form = new FormData();
+  form.append('file', new Blob([contents], { type: contentType }), `upload.${contentType.split('/')[1] || 'bin'}`);
+  form.append('api_key', process.env.CLOUDINARY_API_KEY);
+  form.append('timestamp', String(timestamp));
+  form.append('folder', folder);
+  form.append('signature', signature);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(process.env.CLOUDINARY_CLOUD_NAME)}/${resourceType}/upload`, { method: 'POST', body: form });
+  const result = await response.json();
+  if (!response.ok || !result.secure_url) throw new Error('Cloudinary upload failed.');
+  return result.secure_url;
+};
 
 fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
-fs.mkdirSync(path.dirname(DATABASE_FILE), { recursive: true });
 if (!fs.existsSync(MATCHES_FILE)) {
   fs.writeFileSync(MATCHES_FILE, '{}', { mode: 0o600 });
 }
@@ -63,9 +79,7 @@ fs.mkdirSync(EVIDENCE_DIR, { recursive: true, mode: 0o700 });
 fs.mkdirSync(PROFILE_PHOTO_DIR, { recursive: true, mode: 0o700 });
 fs.mkdirSync(COMMUNITY_MEDIA_DIR, { recursive: true, mode: 0o700 });
 
-const database = new Database(DATABASE_FILE);
-database.pragma('journal_mode = WAL');
-database.pragma('foreign_keys = ON');
+const database = new Database(DATABASE_URL);
 database.exec(`
   CREATE TABLE IF NOT EXISTS site_content (
     key TEXT PRIMARY KEY,
@@ -74,7 +88,7 @@ database.exec(`
   );
   CREATE TABLE IF NOT EXISTS member_tournaments (
     id TEXT PRIMARY KEY,
-    owner_email TEXT NOT NULL COLLATE NOCASE,
+    owner_email TEXT NOT NULL,
     owner_name TEXT NOT NULL,
     title TEXT NOT NULL,
     format TEXT NOT NULL,
@@ -94,16 +108,16 @@ database.exec(`
   CREATE INDEX IF NOT EXISTS idx_member_tournaments_created ON member_tournaments(created_at DESC);
   CREATE TABLE IF NOT EXISTS member_tournament_entries (
     tournament_id TEXT NOT NULL REFERENCES member_tournaments(id) ON DELETE CASCADE,
-    user_email TEXT NOT NULL COLLATE NOCASE,
+    user_email TEXT NOT NULL,
     player_name TEXT NOT NULL,
     joined_at TEXT NOT NULL,
     PRIMARY KEY (tournament_id, user_email)
   );
   CREATE TABLE IF NOT EXISTS clans (
     id TEXT PRIMARY KEY,
-    owner_email TEXT NOT NULL COLLATE NOCASE,
+    owner_email TEXT NOT NULL,
     name TEXT NOT NULL,
-    tag TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    tag TEXT NOT NULL UNIQUE,
     about TEXT NOT NULL DEFAULT '',
     platform TEXT NOT NULL DEFAULT 'Any platform',
     review_status TEXT NOT NULL DEFAULT 'pending',
@@ -112,7 +126,7 @@ database.exec(`
   );
   CREATE TABLE IF NOT EXISTS clan_members (
     clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
-    user_email TEXT NOT NULL COLLATE NOCASE,
+    user_email TEXT NOT NULL,
     member_role TEXT NOT NULL DEFAULT 'member',
     joined_at TEXT NOT NULL,
     PRIMARY KEY (clan_id, user_email)
@@ -120,14 +134,14 @@ database.exec(`
   CREATE TABLE IF NOT EXISTS clan_statuses (
     id TEXT PRIMARY KEY,
     clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
-    author_email TEXT NOT NULL COLLATE NOCASE,
+    author_email TEXT NOT NULL,
     message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 500),
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_clan_statuses_expiry ON clan_statuses(expires_at DESC);
   CREATE TABLE IF NOT EXISTS users (
-    email TEXT PRIMARY KEY COLLATE NOCASE,
+    email TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     gamer_name TEXT NOT NULL,
     verified INTEGER NOT NULL DEFAULT 0,
@@ -145,6 +159,11 @@ database.exec(`
     name TEXT PRIMARY KEY,
     completed_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS match_records (
+    id TEXT PRIMARY KEY,
+    data_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS admin_activity (
     id TEXT PRIMARY KEY,
     actor TEXT NOT NULL,
@@ -157,8 +176,8 @@ database.exec(`
   CREATE TABLE IF NOT EXISTS player_reports (
     id TEXT PRIMARY KEY,
     match_id TEXT NOT NULL,
-    reporter_email TEXT NOT NULL COLLATE NOCASE,
-    reported_email TEXT NOT NULL COLLATE NOCASE,
+    reporter_email TEXT NOT NULL,
+    reported_email TEXT NOT NULL,
     reason TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'open',
@@ -169,7 +188,7 @@ database.exec(`
   CREATE TABLE IF NOT EXISTS match_chat_messages (
     id TEXT PRIMARY KEY,
     match_id TEXT NOT NULL,
-    sender_email TEXT NOT NULL COLLATE NOCASE,
+    sender_email TEXT NOT NULL,
     message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 500),
     created_at TEXT NOT NULL
   );
@@ -177,7 +196,7 @@ database.exec(`
     ON match_chat_messages (match_id, created_at);
   CREATE TABLE IF NOT EXISTS community_posts (
     id TEXT PRIMARY KEY,
-    author_email TEXT NOT NULL COLLATE NOCASE,
+    author_email TEXT NOT NULL,
     post_type TEXT NOT NULL CHECK (post_type IN ('news', 'discussion', 'looking-friendly', 'looking-ranked')),
     message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 1200),
     image_file TEXT,
@@ -190,7 +209,7 @@ database.exec(`
     ON community_posts (created_at DESC);
   CREATE TABLE IF NOT EXISTS community_post_reactions (
     post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
-    user_email TEXT NOT NULL COLLATE NOCASE,
+    user_email TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (post_id, user_email)
   );
@@ -198,7 +217,7 @@ database.exec(`
     id TEXT PRIMARY KEY,
     post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
     parent_id TEXT REFERENCES community_post_comments(id) ON DELETE CASCADE,
-    author_email TEXT NOT NULL COLLATE NOCASE,
+    author_email TEXT NOT NULL,
     message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
     created_at TEXT NOT NULL,
     updated_at TEXT
@@ -208,7 +227,7 @@ database.exec(`
   CREATE TABLE IF NOT EXISTS community_post_reports (
     id TEXT PRIMARY KEY,
     post_id TEXT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
-    reporter_email TEXT NOT NULL COLLATE NOCASE,
+    reporter_email TEXT NOT NULL,
     reason TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open',
     created_at TEXT NOT NULL,
@@ -216,7 +235,7 @@ database.exec(`
   );
   CREATE TABLE IF NOT EXISTS community_chat_messages (
     id TEXT PRIMARY KEY,
-    sender_email TEXT NOT NULL COLLATE NOCASE,
+    sender_email TEXT NOT NULL,
     message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 500),
     created_at TEXT NOT NULL
   );
@@ -225,7 +244,7 @@ database.exec(`
   CREATE TABLE IF NOT EXISTS community_match_clips (
     id TEXT PRIMARY KEY,
     match_id TEXT NOT NULL,
-    uploader_email TEXT NOT NULL COLLATE NOCASE,
+    uploader_email TEXT NOT NULL,
     file_name TEXT,
     content_type TEXT,
     external_url TEXT,
@@ -240,7 +259,7 @@ database.exec(`
     ON community_match_clips (created_at DESC);
   CREATE TABLE IF NOT EXISTS profile_feedback (
     id TEXT PRIMARY KEY,
-    sender_email TEXT NOT NULL COLLATE NOCASE,
+    sender_email TEXT NOT NULL,
     category TEXT NOT NULL CHECK (category IN ('suggestion', 'bug', 'general')),
     title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 100),
     message TEXT NOT NULL CHECK (length(message) BETWEEN 10 AND 1200),
@@ -296,7 +315,7 @@ const selectMatchChatMessages = database.prepare(`
   SELECT id, sender_email, message, created_at
   FROM match_chat_messages
   WHERE match_id = ?
-  ORDER BY created_at DESC, rowid DESC
+    ORDER BY created_at DESC, ctid DESC
   LIMIT 100
 `);
 const insertMatchChatMessage = database.prepare(`
@@ -309,7 +328,7 @@ const trimMatchChatMessages = database.prepare(`
     AND id NOT IN (
       SELECT id FROM match_chat_messages
       WHERE match_id = ?
-      ORDER BY created_at DESC, rowid DESC
+      ORDER BY created_at DESC, ctid DESC
       LIMIT 100
     )
 `);
@@ -367,6 +386,12 @@ const saveUsers = database.transaction((users) => {
     upsertUser.run(userParameters(email, user));
   }
 });
+const readStoredMatches = () => Object.fromEntries(database.prepare('SELECT id, data_json FROM match_records').all().map(({ id, data_json }) => [id, JSON.parse(data_json)]));
+const writeStoredMatches = (matches) => {
+  const upsert = database.prepare(`INSERT INTO match_records (id, data_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`);
+  const save = database.transaction((records) => { for (const [id, match] of Object.entries(records)) upsert.run(id, JSON.stringify(match), new Date().toISOString()); });
+  save(matches);
+};
 
 const rescheduleMatch = async (req, res) => {
   const matches = readMatches();
@@ -525,7 +550,7 @@ const readUsers = () => {
     user
   ]));
   const records = new Map([...usersByEmail.keys()].map((email) => [email, { wins: 0, draws: 0, losses: 0, rankedMatches: 0 }]));
-  const matches = JSON.parse(fs.readFileSync(MATCHES_FILE, 'utf8'));
+  const matches = readStoredMatches();
 
   for (const match of Object.values(matches)) {
     const result = match.result;
@@ -700,12 +725,8 @@ if (OWNER_EMAIL) {
   }
 }
 
-const readMatches = () => JSON.parse(fs.readFileSync(MATCHES_FILE, 'utf8'));
-const writeMatches = (matches) => {
-  const temporaryFile = `${MATCHES_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(temporaryFile, JSON.stringify(matches, null, 2), { mode: 0o600 });
-  fs.renameSync(temporaryFile, MATCHES_FILE);
-};
+const readMatches = () => readStoredMatches();
+const writeMatches = (matches) => writeStoredMatches(matches);
 const ensureMatchProfile = (user) => {
   let changed = false;
   if (!user.id) {
@@ -1494,7 +1515,15 @@ app.put('/api/matches/:id/reminder', updateMatchReminder);
 app.put('/api/matches/:id/confirmations', updateMatchConfirmations);
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, emailDelivery: Boolean(mailer), ownerConfigured: Boolean(OWNER_EMAIL), ownerReviewConfigured: Boolean(OWNER_EMAIL && OWNER_REVIEW_TOKEN.length >= 32) });
+  try {
+    database.checkReady();
+    const userCount = database.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+    const matchCount = database.prepare('SELECT COUNT(*) AS count FROM match_records').get().count;
+    const migration = database.prepare("SELECT completed_at FROM app_migrations WHERE name = 'neon-migration-v1'").get();
+    res.status(200).json({ ok: true, userCount: Number(userCount), matchCount: Number(matchCount), neonMigration: Boolean(migration), emailDelivery: Boolean(mailer), ownerConfigured: Boolean(OWNER_EMAIL), ownerReviewConfigured: Boolean(OWNER_EMAIL && OWNER_REVIEW_TOKEN.length >= 32) });
+  } catch (error) {
+    res.status(503).json({ ok: false, message: 'Database is warming up. Retry shortly.' });
+  }
 });
 
 app.post('/api/auth/register', signupRateLimit, async (req, res) => {
@@ -2050,7 +2079,7 @@ app.put('/api/admin/profile-feedback/:id', requireAdmin, (req, res) => {
   }
 });
 
-const saveProfilePhoto = (user, dataUrl) => {
+const saveProfilePhoto = async (user, dataUrl) => {
   if (typeof dataUrl !== 'string') throw new Error('Choose an image file for your profile photo.');
   const trimmed = dataUrl.trim().replace(/\s+/g, '');
   const match = /^data:image\/(png|jpe?g|webp|gif|avif);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
@@ -2059,27 +2088,25 @@ const saveProfilePhoto = (user, dataUrl) => {
   if (!contents.length || contents.length > 8 * 1024 * 1024) throw new Error('Profile photos must be 8 MB or smaller.');
   let rawType = match[1].toLowerCase();
   const imageType = rawType === 'jpeg' ? 'jpg' : rawType;
-  const file = `photo-${crypto.randomUUID()}.${imageType}`;
-  if (user.avatar?.file && /^photo-[\w-]+\.(png|jpe?g|webp|gif|avif)$/i.test(user.avatar.file)) {
-    fs.rmSync(path.join(PROFILE_PHOTO_DIR, path.basename(user.avatar.file)), { force: true });
-  }
-  fs.writeFileSync(path.join(PROFILE_PHOTO_DIR, file), contents, { mode: 0o600 });
-  return { file, contentType: `image/${imageType === 'jpg' ? 'jpeg' : imageType}`, updatedAt: new Date().toISOString() };
+  const contentType = `image/${imageType === 'jpg' ? 'jpeg' : imageType}`;
+  const url = await uploadToCloudinary(contents, contentType);
+  return { file: url, url, contentType, updatedAt: new Date().toISOString() };
 };
 
 app.get('/api/players/:id/avatar', (req, res) => {
   const user = Object.values(readUsers()).find((candidate) => candidate.id === req.params.id && candidate.verified);
   const avatar = user?.avatar;
-  if (!avatar || !/^photo-[\w-]+\.(png|jpe?g|webp|gif|avif)$/i.test(avatar.file)) {
+  if (!avatar?.file) {
     return res.sendStatus(404);
   }
+  if (/^https?:\/\//i.test(avatar.file)) return res.redirect(302, avatar.file);
   const ext = path.extname(avatar.file).slice(1).toLowerCase();
   res.setHeader('Content-Type', avatar.contentType || (ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`));
   res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   return res.sendFile(path.join(PROFILE_PHOTO_DIR, avatar.file));
 });
 
-app.patch('/api/profile', (req, res) => {
+app.patch('/api/profile', async (req, res) => {
   const user = requireUser(req, res);
   if (!user) return;
   const firstName = String(req.body.firstName || '').trim();
@@ -2116,7 +2143,7 @@ app.patch('/api/profile', (req, res) => {
       delete user.avatar;
     } else {
       try {
-        user.avatar = saveProfilePhoto(user, req.body.avatarData);
+        user.avatar = await saveProfilePhoto(user, req.body.avatarData);
       } catch (error) {
         return res.status(400).json({ message: error.message });
       }
@@ -2428,7 +2455,7 @@ app.put('/api/matches/:id/stream', (req, res) => {
   });
 });
 
-app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeApprovedMatchClip, express.raw({ type: 'video/*', limit: '100mb' }), (req, res) => {
+app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeApprovedMatchClip, express.raw({ type: 'video/*', limit: '100mb' }), async (req, res) => {
   const contentType = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (!Buffer.isBuffer(req.body)) return res.status(415).json({ message: 'Upload an MP4, M4V, MOV, or WebM video file.' });
   if (!['video/mp4', 'video/webm'].includes(contentType)) return res.status(415).json({ message: 'Use an MP4, M4V, MOV, or WebM video.' });
@@ -2447,11 +2474,11 @@ app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeAp
   const fileName = `${id}.${isMp4 ? 'mp4' : 'webm'}`;
   const now = new Date().toISOString();
   try {
-    fs.writeFileSync(path.join(COMMUNITY_MEDIA_DIR, fileName), contents, { mode: 0o600 });
+    const mediaUrl = await uploadToCloudinary(contents, contentType, 'video');
     database.prepare(`
       INSERT INTO community_match_clips (id, match_id, uploader_email, file_name, content_type, external_url, created_at)
       VALUES (?, ?, ?, ?, ?, NULL, ?)
-    `).run(id, match.id, user.email, fileName, contentType, now);
+    `).run(id, match.id, user.email, mediaUrl, contentType, now);
   } catch (error) {
     removeCommunityMedia(fileName);
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You already shared a clip for this match.' });
@@ -2751,7 +2778,7 @@ const applyMatchOutcome = (challenger, opponent, challengerScore, opponentScore,
   return ratingChanges;
 };
 
-const saveScoreEvidence = (matchId, userId, evidence) => {
+const saveScoreEvidence = async (matchId, userId, evidence) => {
   if (typeof evidence !== 'string') throw new Error('Add a screenshot of the in-game scoreline.');
   const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(evidence);
   if (!parsed) throw new Error('Upload a PNG, JPEG, or WebP screenshot.');
@@ -2765,12 +2792,12 @@ const saveScoreEvidence = (matchId, userId, evidence) => {
     throw new Error('The screenshot content does not match its image type.');
   }
   const extension = parsed[1] === 'jpeg' ? 'jpg' : parsed[1];
-  const file = `${matchId}-${userId}.${extension}`;
-  fs.writeFileSync(path.join(EVIDENCE_DIR, file), contents, { mode: 0o600 });
-  return { file, contentType: `image/${parsed[1]}`, uploadedAt: new Date().toISOString() };
+  const contentType = `image/${parsed[1]}`;
+  const url = await uploadToCloudinary(contents, contentType);
+  return { file: url, url, contentType, uploadedAt: new Date().toISOString() };
 };
 
-const saveCommunityImage = (dataUrl) => {
+const saveCommunityImage = async (dataUrl) => {
   if (typeof dataUrl !== 'string') throw new Error('Choose a JPG, PNG, or WebP image.');
   const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
   if (!parsed) throw new Error('Use a JPG, PNG, or WebP image.');
@@ -2783,13 +2810,12 @@ const saveCommunityImage = (dataUrl) => {
     throw new Error('The image content does not match its file type.');
   }
   const extension = parsed[1] === 'jpeg' ? 'jpg' : parsed[1];
-  const file = `${crypto.randomUUID()}.${extension}`;
   const contentType = parsed[1] === 'jpeg' ? 'image/jpeg' : `image/${parsed[1]}`;
-  fs.writeFileSync(path.join(COMMUNITY_MEDIA_DIR, file), contents, { mode: 0o600 });
-  return { file, contentType };
+  const url = await uploadToCloudinary(contents, contentType);
+  return { file: url, url, contentType };
 };
 const removeCommunityMedia = (file) => {
-  if (!file || path.basename(file) !== file) return;
+  if (!file || /^https?:\/\//i.test(file) || path.basename(file) !== file) return;
   fs.rmSync(path.join(COMMUNITY_MEDIA_DIR, file), { force: true });
 };
 
@@ -2809,7 +2835,7 @@ app.post('/api/matches/:id/result', async (req, res) => {
   if (!user) return res.status(404).json({ message: 'The player profile for this match is unavailable.' });
   let evidence;
   try {
-    evidence = saveScoreEvidence(match.id, user.id, req.body.evidence);
+    evidence = await saveScoreEvidence(match.id, user.id, req.body.evidence);
   } catch (error) {
     return res.status(400).json({ message: error.message });
   }
@@ -3075,6 +3101,7 @@ app.get('/api/admin/matches/:id/evidence/:playerId', (req, res) => {
   const player = Object.values(readUsers()).find((candidate) => candidate.id === req.params.playerId);
   const report = player && match.result?.reports?.[player.email];
   if (!report?.evidence?.file) return res.sendStatus(404);
+  if (/^https?:\/\//i.test(report.evidence.file)) return res.redirect(302, report.evidence.file);
   const file = path.join(EVIDENCE_DIR, path.basename(report.evidence.file));
   if (!fs.existsSync(file)) return res.status(404).json({ message: 'The evidence file is unavailable.' });
   res.setHeader('Content-Type', report.evidence.contentType);
@@ -3125,7 +3152,7 @@ app.post('/api/admin/matches/:id/decision', async (req, res) => {
   const challengerScore = Number(req.body.challengerScore);
   const opponentScore = Number(req.body.opponentScore);
   if (!validScore(challengerScore) || !validScore(opponentScore)) return res.status(400).json({ message: 'Enter the verified final score from 0 to 99.' });
-  if (reports.some((report) => !report.evidence?.file || !fs.existsSync(path.join(EVIDENCE_DIR, path.basename(report.evidence.file))))) {
+  if (reports.some((report) => !report.evidence?.file || (!/^https?:\/\//i.test(report.evidence.file) && !fs.existsSync(path.join(EVIDENCE_DIR, path.basename(report.evidence.file)))))) {
     return res.status(409).json({ message: 'Both player screenshots must be available before approving this result. Ask players to submit their evidence again.' });
   }
   match.result.challengerScore = challengerScore;
@@ -3941,7 +3968,7 @@ app.get('/api/site/clubs', (req, res) => {
 app.get('/api/site/clans', (req, res) => {
   const user = authenticatedUser(req);
   const email = user?.email || '';
-  const clans = database.prepare(`SELECT c.id, c.name, c.tag, c.about, c.platform, c.created_at AS createdAt, COUNT(cm.user_email) AS memberCount, MAX(CASE WHEN cm.user_email = ? THEN 1 ELSE 0 END) AS isMember, MAX(CASE WHEN c.owner_email = ? THEN 1 ELSE 0 END) AS isOwner FROM clans c LEFT JOIN clan_members cm ON cm.clan_id = c.id WHERE c.review_status = 'approved' GROUP BY c.id ORDER BY memberCount DESC, c.name COLLATE NOCASE`).all(email, email);
+  const clans = database.prepare(`SELECT c.id, c.name, c.tag, c.about, c.platform, c.created_at AS createdAt, COUNT(cm.user_email) AS memberCount, MAX(CASE WHEN cm.user_email = ? THEN 1 ELSE 0 END) AS isMember, MAX(CASE WHEN c.owner_email = ? THEN 1 ELSE 0 END) AS isOwner FROM clans c LEFT JOIN clan_members cm ON cm.clan_id = c.id WHERE c.review_status = 'approved' GROUP BY c.id ORDER BY memberCount DESC, LOWER(c.name)`).all(email, email);
   const statuses = database.prepare(`SELECT s.id, s.clan_id AS clanId, c.name AS clanName, c.tag AS clanTag, s.author_email AS authorEmail, s.message, s.created_at AS createdAt, s.expires_at AS expiresAt FROM clan_statuses s JOIN clans c ON c.id = s.clan_id WHERE c.review_status = 'approved' AND s.expires_at > ? ORDER BY s.created_at DESC LIMIT 100`).all(new Date().toISOString());
   const users = readUsers();
   res.setHeader('Cache-Control', 'no-store');
@@ -4236,6 +4263,7 @@ app.get('/api/site/community', (req, res) => {
 app.get('/api/site/community/posts/:id/image', (req, res) => {
   const post = database.prepare('SELECT image_file, image_content_type FROM community_posts WHERE id = ?').get(req.params.id);
   if (!post?.image_file || !post.image_content_type) return res.sendStatus(404);
+  if (/^https?:\/\//i.test(post.image_file)) return res.redirect(302, post.image_file);
   const file = path.join(COMMUNITY_MEDIA_DIR, path.basename(post.image_file));
   if (!fs.existsSync(file)) return res.status(404).json({ message: 'This community image is unavailable.' });
   res.setHeader('Content-Type', post.image_content_type);
@@ -4258,7 +4286,7 @@ app.get('/api/site/community/posts/:id/comments', (req, res) => {
     SELECT id, parent_id, author_email, message, created_at, updated_at
     FROM community_post_comments
     WHERE post_id = ?
-    ORDER BY created_at ASC, rowid ASC
+    ORDER BY created_at ASC, ctid ASC
   `).all(post.id);
   const comments = new Map(rows.map((entry) => {
     const author = users[entry.author_email.toLowerCase()];
@@ -4289,6 +4317,7 @@ app.get('/api/site/community/posts/:id/comments', (req, res) => {
 app.get('/api/site/community/clips/:id/video', (req, res) => {
   const clip = database.prepare('SELECT match_id, file_name, content_type FROM community_match_clips WHERE id = ?').get(req.params.id);
   if (!clip?.file_name || !clip.content_type || !isPublicPlayedMatch(readMatches()[clip.match_id])) return res.sendStatus(404);
+  if (/^https?:\/\//i.test(clip.file_name)) return res.redirect(302, clip.file_name);
   const file = path.join(COMMUNITY_MEDIA_DIR, path.basename(clip.file_name));
   if (!fs.existsSync(file)) return res.status(404).json({ message: 'This match clip is unavailable.' });
   res.setHeader('Content-Type', clip.content_type);
@@ -4303,7 +4332,7 @@ app.get('/api/site/community/clips/:id/video', (req, res) => {
   });
 });
 
-app.post('/api/community/posts', communityPostRateLimit, (req, res) => {
+app.post('/api/community/posts', communityPostRateLimit, async (req, res) => {
   const user = findSessionUser(req, readUsers());
   if (!user) return res.status(401).json({ authenticated: false, message: 'Sign in with a verified account to post in the Community.' });
   const postType = req.body?.type;
@@ -4324,7 +4353,7 @@ app.post('/api/community/posts', communityPostRateLimit, (req, res) => {
   let image = null;
   if (req.body.imageDataUrl) {
     try {
-      image = saveCommunityImage(req.body.imageDataUrl);
+      image = await saveCommunityImage(req.body.imageDataUrl);
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

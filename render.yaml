@@ -2,22 +2,16 @@ services:
   - type: web
     name: tim-efootball-league
     env: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: node server.js
-    disk:
-      name: efootball-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATA_DIR
-        value: /var/data
-      - key: PROFILE_PHOTO_DIR
-        value: /var/data/player-photos
+      - key: DATABASE_URL
+        sync: false
       - key: BASE_URL
-        value: https://tim-efootball.com
+        sync: false
       - key: OWNER_EMAIL
         sync: false
       - key: OWNER_REVIEW_TOKEN
@@ -31,5 +25,17 @@ services:
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: ADMIN_CONSOLE_PASSWORD
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
         sync: false
 

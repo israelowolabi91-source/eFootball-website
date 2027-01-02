@@ -1,82 +1,65 @@
-# Cloud Deployment Guide: Tim eFootball League
+# Neon and Render deployment
 
-This platform is containerized and pre-configured for cloud deployment with persistent disk support for the SQLite database (`efootball.sqlite`), match records, uploaded screenshots, and community media.
+The application uses Neon Postgres for persistent data. Profile photos, match evidence, community images, and uploaded clips are stored in Cloudinary. Only their URLs are saved in Neon.
 
----
+## Create Neon
 
-## Option 1: Render (Recommended - Free Tier & Persistent Disk)
+1. Create a Neon project at https://neon.tech.
+2. Copy the connection string from the Connect dialog and keep `sslmode=require`.
 
-Render provides persistent disk mounts and automatic SSL certificates (`https://`).
+## Back up before migration
 
-### 1-Click / Blueprint Setup:
-1. Create a free account at [render.com](https://render.com).
-2. Go to your **Render Dashboard** and click **New +** > **Blueprint**.
-3. Connect your GitHub / GitLab repository containing this project.
-4. Render will automatically detect [`render.yaml`](./render.yaml) and configure:
-   - **Environment**: Node 20
-   - **Persistent Disk**: 1 GB mounted at `/var/data`
-   - **Build Command**: `npm install`
-   - **Start Command**: `node server.js`
-5. In the Environment Variables screen on Render, set the private values for `OWNER_EMAIL`, `OWNER_REVIEW_TOKEN`, `ADMIN_KEY`, `SMTP_USER`, and `SMTP_PASS`. `BASE_URL` is set to the canonical HTTPS domain in the blueprint; update it if you use a different verified public domain. Generate new unique secrets in your hosting dashboard; never commit them to this repository.
-6. Click **Apply**. Your website will be live in 2–3 minutes with automatic HTTPS.
+Copy the repository `data` directory, including `efootball.sqlite`, `users.json`, `challenges.json`, and media folders. Set `MIGRATION_BACKUP_PATH` to that backup directory. The migration refuses to run without this check.
 
----
+## Render variables
 
-## Option 2: Railway (Deploy via Web or Terminal)
+Add these in Render Service > Environment:
 
-Railway supports our [`Dockerfile`](./Dockerfile) and [`Procfile`](./Procfile).
+- `DATABASE_URL`
+- `BASE_URL`
+- `NODE_ENV=production`
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+- `OWNER_EMAIL`
+- `OWNER_REVIEW_TOKEN`
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_SECURE`
+- `SMTP_USER`
+- `SMTP_PASS`
+- `SMTP_FROM`
+- `ADMIN_CONSOLE_PASSWORD`
+- `GOOGLE_CLIENT_ID` if Google sign-in is enabled
 
-### Method A: Deploy from Terminal (CLI)
-1. Run login command:
-   ```cmd
-   cmd /c npx @railway/cli login
-   ```
-2. Link or create a project:
-   ```cmd
-   cmd /c npx @railway/cli init
-   ```
-3. Deploy the project:
-   ```cmd
-   cmd /c npx @railway/cli up
-   ```
-4. In Railway dashboard, go to **Settings** > **Volumes** > **Add Volume** and mount it to `/app/data`.
-5. Add your Environment Variables in the Railway **Variables** tab.
+Keep `.env` local only. It is ignored by Git. Use `.env.example` as the checklist.
 
-### Method B: Deploy via GitHub
-1. Push your repository to GitHub.
-2. Go to [railway.app](https://railway.app) > **New Project** > **Deploy from GitHub repo**.
-3. Railway automatically detects the [`Dockerfile`](./Dockerfile) and starts the service.
-4. Attach a Volume mounted to `/app/data` to ensure live database edits never reset.
+## Run the migration once
 
----
+After creating the backup and setting `DATABASE_URL`, run:
 
-## Production Environment Variables Reference
+```bash
+npm install
+npm run migrate:neon
+```
 
-| Variable Name | Recommended Value | Purpose |
-| :--- | :--- | :--- |
-| `NODE_ENV` | `production` | Enables optimized production caching & performance |
-| `PORT` | Set automatically by cloud host | Listening port |
-| `DATA_DIR` | `/var/data` or `/app/data` | Path to persistent disk for SQLite & match data |
-| `COMMUNITY_MEDIA_DIR` | Defaults to `${DATA_DIR}/community-media` | Persistent private storage for community images and uploaded match clips |
-| `BASE_URL` | `https://your-domain.com` | Public canonical URL for OAuth & email links |
-| `OWNER_EMAIL` | Set in hosting environment | Master administrative user email |
-| `OWNER_REVIEW_TOKEN` | 64-char hex token | Secret master key for Admin Console operations |
-| `ADMIN_KEY` | Unique random secret | Optional administrator key; no built-in default exists |
-| `ADMIN_PASSWORD` | Unique random secret | Optional administrator password; no built-in default exists |
-| `SMTP_HOST` | `smtp.gmail.com` | Gmail SMTP server for verification & match alerts |
-| `SMTP_PORT` | `465` | Secure SSL port |
-| `SMTP_SECURE` | `true` | SSL encryption flag |
-| `SMTP_USER` | Set in hosting environment | Sender address |
-| `SMTP_PASS` | Set in hosting environment | Provider-specific SMTP credential |
+The command creates the schema, copies every SQLite table, imports `users.json` and `challenges.json`, uses conflict-safe inserts, and never deletes or modifies source files.
 
-Match invitations use a branded first-party handoff page. The private match token stays in the URL fragment, is saved in the recipient’s browser session, and is removed before sign-in. This prevents link scanners from receiving the access token in the HTTP request. Gmail can still classify an email or domain as spam based on sender reputation and authentication; application code cannot override those protections. Authenticate the domain used by `SMTP_FROM` with SPF and DKIM, publish a DMARC policy, and keep the visible sender domain aligned with the site domain. Google recommends SPF, DKIM, and DMARC for reliable delivery to Gmail.
+## Deploy and monitor
 
-Any credentials previously stored in this file must be revoked and replaced in the hosting provider. Removing them from the current file does not erase them from prior Git history.
+Push the changes and deploy Render. The service uses `npm start`, listens on `process.env.PORT`, and no longer requires a Render disk. Configure UptimeRobot to request `/api/health`. A healthy response is HTTP 200 with `{ "ok": true }`. During a Neon cold start it returns HTTP 503 briefly while the connection retry runs.
 
-## Request protections and account privacy
+## Persistence test checklist
 
-The server applies security headers to responses and checks the `Origin` header on API mutations. Keep the public site and API on the same origin; cross-origin browser clients are intentionally rejected. Signed-in mutations without an `Origin` header are rejected. Session cookies are `HttpOnly` and use `SameSite=Lax`.
-
-API JSON responses redact email addresses, including administrator responses. The admin console uses player IDs for account actions; email changes can be submitted without exposing the current address. Validate these protections against the deployed HTTPS origin after each proxy or domain change.
-
-The admin console is not linked from public navigation and `/admin.html` is served only to a signed-in admin account. Administrators should sign in through the normal account page first, then open `/admin.html` directly. Non-admin visitors receive a not-found response.
+1. Sign up.
+2. Verify email.
+3. Log in.
+4. Challenge a match.
+5. Report a score with screenshots.
+6. Check rankings and Elo changes.
+7. Open the admin page and review the match.
+8. Upload a profile picture and community image or clip.
+9. Confirm the media URLs resolve from Cloudinary.
+10. Redeploy Render.
+11. Open the match, rankings, tournaments, community, and admin pages again.
+12. Confirm users, match data, Elo, tournaments, admin access, and uploaded media remain present.
