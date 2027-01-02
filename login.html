@@ -51,9 +51,6 @@
             <!-- 1. Sign In State -->
             <div id="signin-state">
                 <div class="auth-heading">
-                    <span class="auth-kicker">Welcome back</span>
-                    <h1>Sign in to your club</h1>
-                    <p>Access your records, fixtures, and match activity.</p>
                     <span class="auth-kicker">Tim eFootball League</span>
                     <h1>Sign in to your account</h1>
                     <p>Use your Tim eFootball League email address and password to access your records and matches.</p>
@@ -61,7 +58,6 @@
                 <form id="signin-form" class="auth-form" novalidate>
                     <div class="field-group">
                         <label for="signin-email">Email</label>
-                        <label for="signin-email">Email address</label>
                         <input id="signin-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" maxlength="254" required>
                     </div>
                     <div class="field-group">
@@ -138,7 +134,6 @@
                 <h2 id="verification-title">Verify your account</h2>
                 <p id="verification-copy">Open the confirmation email and click the <strong>Verify my email</strong> button to unlock your account.</p>
                 <p><strong id="verification-email"></strong></p>
-                <p id="verification-copy">Open the confirmation email and click the <strong>Verify my email</strong> button to unlock your Tim eFootball League account.</p>
                 <button id="resend-verification" type="button" class="secondary-button">Resend verification email</button>
                 <a class="secondary-button verification-login-link" href="login.html">Back to sign in</a>
                 <div id="verification-message" class="form-message" role="status" aria-live="polite"></div>
@@ -181,8 +176,6 @@
             if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '';
             if (raw.includes('\\') || /http/i.test(raw) || /%2f|%5c|%25/i.test(raw)) return '';
             try {
-                const url = new URL(value, location.origin);
-                return url.origin === location.origin ? `${url.pathname}${url.search}${url.hash}` : '';
                 const url = new URL(raw, location.origin);
                 if (url.origin !== location.origin) return '';
                 const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -289,7 +282,6 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ email, password })
                     body: JSON.stringify({ email, password, next: nextPath })
                 });
                 const result = await response.json();
@@ -298,7 +290,6 @@
                     return;
                 }
                 if (!response.ok) throw new Error(result.message || 'Sign in failed.');
-                window.location.href = signInDestination;
                 window.location.href = safeNextPath(result.redirectTo) || signInDestination;
             } catch (error) {
                 showMessage(message, error.message, true);
@@ -413,7 +404,6 @@
                 document.getElementById('verification-copy').textContent = 'Please wait while we confirm your email address.';
                 document.getElementById('resend-verification').hidden = true;
                 try {
-                    const response = await fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`, {
                     const response = await fetch('/api/auth/verify-email', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -436,8 +426,7 @@
             if (searchParams.has('verified')) {
                 showMessage(document.getElementById('signin-message'), '✓ Email verified successfully! Sign in to continue.');
             } else if (searchParams.has('pending_verification')) {
-                showVerification(searchParams.get('pending_verification'));
-                showVerification('');
+                showVerification(searchParams.get('pending_verification') || '');
             } else if (searchParams.has('reset_success')) {
                 showMessage(document.getElementById('signin-message'), 'Password has been reset. Sign in with your new password.');
             }

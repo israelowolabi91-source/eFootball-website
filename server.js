@@ -1795,6 +1795,9 @@ app.post('/api/auth/register', signupRateLimit, async (req, res) => {
       });
     } catch (error) {
       console.error('Verification email error:', error.message);
+      // Do not leave an unusable, unverified account behind when delivery fails.
+      deleteUser.run(normalizedEmail);
+      invalidateUsersCache();
       return res.status(503).json({ message: 'We could not send a verification email. Try again later.' });
     }
 
