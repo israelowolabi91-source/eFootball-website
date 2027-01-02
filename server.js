@@ -1573,18 +1573,6 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://cdn.jsdelivr.net",
-    "style-src 'self' 'unsafe-inline' https://accounts.google.com",
-    "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
-    "media-src 'self' blob: https://res.cloudinary.com",
-    "connect-src 'self' https://accounts.google.com https://api.cloudinary.com https://cdn.jsdelivr.net",
-    "frame-src 'self' https://accounts.google.com",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'"
-  ].join('; '));
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
 
   const sendJson = res.json.bind(res);
@@ -1737,16 +1725,87 @@ app.post('/api/matches/:id/reschedule', rescheduleMatch);
 app.put('/api/matches/:id/reminder', updateMatchReminder);
 app.put('/api/matches/:id/confirmations', updateMatchConfirmations);
 
-app.get('/api/health', (req, res) => {
+const HEALTH_TABLES = [
+  'site_content', 'member_tournaments', 'member_tournament_entries', 'clans',
+  'clan_members', 'clan_statuses', 'player_follows', 'player_statuses', 'users',
+  'app_migrations', 'match_records', 'admin_activity', 'player_reports',
+  'match_chat_messages', 'community_posts', 'community_post_reactions',
+  'community_post_comments', 'community_post_reports', 'community_chat_messages',
+  'community_match_clips', 'profile_feedback', 'user_notifications'
+];
+let emailHealthCache = { checkedAt: 0, connectionVerified: null };
+const checkEmailProvider = async () => {
+  const now = Date.now();
+  if (now - emailHealthCache.checkedAt < 60_000) return emailHealthCache.connectionVerified;
+  if (!mailer) {
+    emailHealthCache = { checkedAt: now, connectionVerified: false };
+    return false;
+  }
+  // Brevo is an HTTP API; the configured key is the available check here.
+  if (brevoMailer && !smtpMailer) {
+    emailHealthCache = { checkedAt: now, connectionVerified: true };
+    return true;
+  }
+  try {
+    await smtpMailer.verify();
+    emailHealthCache = { checkedAt: now, connectionVerified: true };
+  } catch (error) {
+    console.error('Email provider health check failed:', error.code || error.responseCode || error.message);
+    emailHealthCache = { checkedAt: now, connectionVerified: false };
+  }
+  return emailHealthCache.connectionVerified;
+};
+
+app.get('/api/health', async (req, res) => {
+  const env = {
+    DATABASE_URL: Boolean(DATABASE_URL),
+    BASE_URL: Boolean(process.env.BASE_URL && parsedBaseUrl),
+    SMTP_HOST: Boolean(smtpHost),
+    SMTP_PORT: Number.isInteger(smtpPort) && smtpPort > 0,
+    SMTP_SECURE: Boolean(process.env.SMTP_SECURE),
+    SMTP_USER: Boolean(smtpUser),
+    SMTP_PASS: Boolean(smtpPass),
+    SMTP_FROM: Boolean(process.env.SMTP_FROM),
+    BREVO_API_KEY: Boolean(process.env.BREVO_API_KEY),
+    OWNER_EMAIL: Boolean(OWNER_EMAIL),
+    OWNER_REVIEW_TOKEN: OWNER_REVIEW_TOKEN.length >= 32
+  };
+  let databaseOk = false;
+  let schemaOk = false;
+  let migrationOk = false;
+  let userCount = 0;
+  let matchCount = 0;
+  let missingTables = HEALTH_TABLES.slice();
   try {
     database.checkReady();
-    const userCount = database.prepare('SELECT COUNT(*) AS count FROM users').get().count;
-    const matchCount = database.prepare('SELECT COUNT(*) AS count FROM match_records').get().count;
-    const migration = database.prepare("SELECT completed_at FROM app_migrations WHERE name = 'neon-migration-v1'").get();
-    res.status(200).json({ ok: true, userCount: Number(userCount), matchCount: Number(matchCount), neonMigration: Boolean(migration), emailDelivery: Boolean(mailer), ownerConfigured: Boolean(OWNER_EMAIL), ownerReviewConfigured: Boolean(OWNER_EMAIL && OWNER_REVIEW_TOKEN.length >= 32) });
+    const tables = new Set(database.prepare("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'").all().map((row) => row.table_name));
+    missingTables = HEALTH_TABLES.filter((table) => !tables.has(table));
+    schemaOk = missingTables.length === 0;
+    databaseOk = true;
+    userCount = Number(database.prepare('SELECT COUNT(*) AS count FROM users').get().count);
+    matchCount = Number(database.prepare('SELECT COUNT(*) AS count FROM match_records').get().count);
+    migrationOk = Boolean(database.prepare("SELECT completed_at FROM app_migrations WHERE name = 'neon-migration-v1'").get());
   } catch (error) {
-    res.status(503).json({ ok: false, message: 'Database is warming up. Retry shortly.' });
+    console.error('Database health check failed:', error.code || error.message);
   }
+  const connectionVerified = await checkEmailProvider();
+  const emailConfigured = Boolean(brevoMailer || smtpMailer);
+  const ok = databaseOk && schemaOk && env.DATABASE_URL && env.BASE_URL && emailConfigured && connectionVerified;
+  res.status(ok ? 200 : 503).json({
+    ok,
+    database: databaseOk,
+    schema: schemaOk,
+    missingTables,
+    neonMigration: migrationOk,
+    userCount,
+    matchCount,
+    environment: env,
+    emailProvider: {
+      configured: emailConfigured,
+      provider: brevoMailer ? 'brevo' : smtpMailer ? 'smtp' : 'none',
+      connectionVerified
+    }
+  });
 });
 
 app.post('/api/auth/register', signupRateLimit, async (req, res) => {
