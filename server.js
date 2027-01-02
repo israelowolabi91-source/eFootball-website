@@ -776,7 +776,7 @@ const findSessionUser = (req, users) => {
   if (!token) return null;
   const tokenHash = hashToken(token);
   const user = Object.values(users).find((candidate) => candidate.sessionTokenHash === tokenHash);
-  if (!user || !user.verified || !user.sessionExpires || user.sessionExpires <= Date.now()) return null;
+  if (!user || isDemoAccount(user) || !user.verified || !user.sessionExpires || user.sessionExpires <= Date.now()) return null;
   return user;
 };
 const publicAwards = (user) => (Array.isArray(user.awards) ? user.awards : []).slice(0, 20).map((award) => ({
@@ -1037,12 +1037,19 @@ const recordAdminActivity = (req, action, entity, entityId, summary) => {
 
 const ownerReviewAuthorized = (req) => isAdminRequest(req);
 const safeEmail = (value) => /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value);
+const isDemoAccount = (user) => {
+  const role = String(user.role || '').trim().toLowerCase();
+  const accountType = String(user.accountType || '').trim().toLowerCase();
+  const email = String(user.email || '').trim().toLowerCase();
+  return user.demo === true || user.isDemo === true || user.testAccount === true || user.isTestAccount === true ||
+    ['demo', 'sample', 'test'].includes(role) || ['demo', 'sample', 'test'].includes(accountType) ||
+    /^(test-|smoke-|copilotflowtest|.*\+browser\d*@)/i.test(email) ||
+    ['testplayer', 'smoketest', 'timtester', 'browsertester2', 'flowbot'].includes(String(user.gamerTag || '').trim().toLowerCase());
+};
 const isPublicRankingPlayer = (user) => {
   const role = String(user.role || '').trim().toLowerCase();
   const accountType = String(user.accountType || '').trim().toLowerCase();
-  const isDemoProfile = user.demo === true || user.isDemo === true || user.testAccount === true ||
-    user.isTestAccount === true || ['demo', 'sample', 'test'].includes(role) ||
-    ['demo', 'sample', 'test'].includes(accountType);
+  const isDemoProfile = isDemoAccount(user);
   const email = String(user.email || '').trim().toLowerCase();
   const configuredOwnerEmail = String(OWNER_EMAIL || '').trim().toLowerCase();
   return user.verified && safeEmail(email) && user.gamerTag &&
@@ -1624,7 +1631,7 @@ app.post('/api/auth/login', loginRateLimit, async (req, res) => {
     if (password.length > 256) return res.status(401).json({ message: 'Email or password is incorrect.' });
     const user = readUsers()[email];
 
-    if (!user || !user.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
+    if (!user || isDemoAccount(user) || !user.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
       const failures = (loginFailures.get(accountKey)?.failures || 0) + 1;
       loginFailures.set(accountKey, {
         failures,
