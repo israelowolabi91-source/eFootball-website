@@ -56,6 +56,31 @@ const challengeRequestsByIp = new Map();
 const challengeRequestsByUser = new Map();
 const resendRequestsByMatch = new Map();
 const cloudinaryConfigured = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+const cloudinaryImageDelivery = (url) => {
+  if (typeof url !== 'string' || !/^https:\/\/res\.cloudinary\.com\//i.test(url)) return url;
+  return url.replace('/upload/', '/upload/f_jpg,q_auto/');
+};
+
+const detectUploadType = (contents) => {
+  if (!Buffer.isBuffer(contents) || contents.length < 4) return null;
+  if (contents.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { kind: 'image', contentType: 'image/png' };
+  if (contents[0] === 0xff && contents[1] === 0xd8 && contents[2] === 0xff) return { kind: 'image', contentType: 'image/jpeg' };
+  if (contents.toString('ascii', 0, 3) === 'GIF') return { kind: 'image', contentType: 'image/gif' };
+  if (contents.toString('ascii', 0, 2) === 'BM') return { kind: 'image', contentType: 'image/bmp' };
+  if (contents.toString('ascii', 0, 4) === 'RIFF' && contents.toString('ascii', 8, 12) === 'WEBP') return { kind: 'image', contentType: 'image/webp' };
+  if ((contents[0] === 0x49 && contents[1] === 0x49 && contents[2] === 0x2a && contents[3] === 0x00)
+    || (contents[0] === 0x4d && contents[1] === 0x4d && contents[2] === 0x00 && contents[3] === 0x2a)) return { kind: 'image', contentType: 'image/tiff' };
+  if (contents.length >= 12 && contents.toString('ascii', 4, 8) === 'ftyp') {
+    const brand = contents.toString('ascii', 8, 12).toLowerCase();
+    if (['avif', 'avis'].includes(brand)) return { kind: 'image', contentType: 'image/avif' };
+    if (['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand)) return { kind: 'image', contentType: 'image/heic' };
+    if (['isom', 'iso2', 'mp41', 'mp42', 'avc1', 'dash'].includes(brand)) return { kind: 'video', contentType: 'video/mp4' };
+    if (['qt  '].includes(brand)) return { kind: 'video', contentType: 'video/quicktime' };
+  }
+  if (contents.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return { kind: 'video', contentType: 'video/webm' };
+  return null;
+};
+
 const uploadToCloudinary = async (contents, contentType, resourceType = 'image') => {
   if (!cloudinaryConfigured) throw new Error('Cloudinary is not configured. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.');
   const timestamp = Math.floor(Date.now() / 1000);
@@ -67,10 +92,10 @@ const uploadToCloudinary = async (contents, contentType, resourceType = 'image')
   form.append('timestamp', String(timestamp));
   form.append('folder', folder);
   form.append('signature', signature);
-  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(process.env.CLOUDINARY_CLOUD_NAME)}/${resourceType}/upload`, { method: 'POST', body: form });
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(process.env.CLOUDINARY_CLOUD_NAME)}/${resourceType}/upload`, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
   const result = await response.json();
   if (!response.ok || !result.secure_url) throw new Error('Cloudinary upload failed.');
-  return result.secure_url;
+  return { url: result.secure_url, deliveryUrl: resourceType === 'image' ? cloudinaryImageDelivery(result.secure_url) : result.secure_url };
 };
 
 fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
@@ -1580,14 +1605,19 @@ app.use((req, res, next) => {
   }
   next();
 });
-const matchResultJsonParser = express.json({ limit: '18mb' });
+const matchResultJsonParser = express.json({ limit: '22mb' });
 app.use((req, res, next) => {
   if (req.method === 'POST' && /^\/api\/matches\/[^/]+\/result$/.test(req.path)) {
     return matchResultJsonParser(req, res, next);
   }
   next();
 });
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '12mb' }));
+app.use((error, req, res, next) => {
+  if (error?.type === 'entity.too.large') return res.status(413).json({ message: 'That upload is too large. Choose a smaller image or video and retry.' });
+  if (error instanceof SyntaxError && error.status === 400 && 'body' in error) return res.status(400).json({ message: 'The upload request was not valid JSON.' });
+  return next(error);
+});
 app.use((req, res, next) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
   next();
@@ -2254,15 +2284,14 @@ app.put('/api/admin/profile-feedback/:id', requireAdmin, (req, res) => {
 const saveProfilePhoto = async (user, dataUrl) => {
   if (typeof dataUrl !== 'string') throw new Error('Choose an image file for your profile photo.');
   const trimmed = dataUrl.trim().replace(/\s+/g, '');
-  const match = /^data:image\/(png|jpe?g|webp|gif|avif);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
-  if (!match) throw new Error('Use a standard image format (JPG, PNG, WebP, GIF, or AVIF).');
-  const contents = Buffer.from(match[2], 'base64');
-  if (!contents.length || contents.length > 8 * 1024 * 1024) throw new Error('Profile photos must be 8 MB or smaller.');
-  let rawType = match[1].toLowerCase();
-  const imageType = rawType === 'jpeg' ? 'jpg' : rawType;
-  const contentType = `image/${imageType === 'jpg' ? 'jpeg' : imageType}`;
-  const url = await uploadToCloudinary(contents, contentType);
-  return { file: url, url, contentType, updatedAt: new Date().toISOString() };
+  const match = /^data:[^;,]+;base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  if (!match) throw new Error('Choose a real image file.');
+  const contents = Buffer.from(match[1], 'base64');
+  const detected = detectUploadType(contents);
+  if (!detected || detected.kind !== 'image') throw new Error('The selected file is not a supported image.');
+  if (!contents.length || contents.length > 10 * 1024 * 1024) throw new Error('Profile photos must be 10 MB or smaller.');
+  const uploaded = await uploadToCloudinary(contents, detected.contentType);
+  return { file: uploaded.url, url: uploaded.deliveryUrl, contentType: detected.contentType, updatedAt: new Date().toISOString() };
 };
 
 app.get('/api/players/:id/avatar', (req, res) => {
@@ -2271,7 +2300,7 @@ app.get('/api/players/:id/avatar', (req, res) => {
   if (!avatar?.file) {
     return res.sendStatus(404);
   }
-  if (/^https?:\/\//i.test(avatar.file)) return res.redirect(302, avatar.file);
+  if (/^https?:\/\//i.test(avatar.file)) return res.redirect(302, cloudinaryImageDelivery(avatar.file));
   const ext = path.extname(avatar.file).slice(1).toLowerCase();
   res.setHeader('Content-Type', avatar.contentType || (ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`));
   res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -2654,7 +2683,7 @@ app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeAp
   const fileName = `${id}.${isMp4 ? 'mp4' : 'webm'}`;
   const now = new Date().toISOString();
   try {
-    const mediaUrl = await uploadToCloudinary(contents, contentType, 'video');
+    const mediaUrl = (await uploadToCloudinary(contents, contentType, 'video')).url;
     database.prepare(`
       INSERT INTO community_match_clips (id, match_id, uploader_email, file_name, content_type, external_url, created_at)
       VALUES (?, ?, ?, ?, ?, NULL, ?)
@@ -2974,39 +3003,26 @@ const applyMatchOutcome = (challenger, opponent, challengerScore, opponentScore,
 
 const saveScoreEvidence = async (matchId, userId, evidence) => {
   if (typeof evidence !== 'string') throw new Error('Add a screenshot of the in-game scoreline.');
-  const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(evidence);
-  if (!parsed) throw new Error('Upload a PNG, JPEG, or WebP screenshot.');
+  const parsed = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/i.exec(evidence.trim());
+  if (!parsed) throw new Error('Upload a real image file.');
   const contents = Buffer.from(parsed[2], 'base64');
-  if (!contents.length || contents.length > 12 * 1024 * 1024) throw new Error('Converted screenshots must be 12 MB or smaller.');
-  const declaredType = parsed[1];
-  const isPng = contents.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const isJpeg = contents.length >= 3 && contents[0] === 0xff && contents[1] === 0xd8 && contents[2] === 0xff;
-  const isWebp = contents.length >= 12 && contents.toString('ascii', 0, 4) === 'RIFF' && contents.toString('ascii', 8, 12) === 'WEBP';
-  if ((declaredType === 'png' && !isPng) || (declaredType === 'jpeg' && !isJpeg) || (declaredType === 'webp' && !isWebp)) {
-    throw new Error('The screenshot content does not match its image type.');
-  }
-  const extension = parsed[1] === 'jpeg' ? 'jpg' : parsed[1];
-  const contentType = `image/${parsed[1]}`;
-  const url = await uploadToCloudinary(contents, contentType);
-  return { file: url, url, contentType, uploadedAt: new Date().toISOString() };
+  const detected = detectUploadType(contents);
+  if (!detected || detected.kind !== 'image') throw new Error('The selected file is not a supported image.');
+  if (!contents.length || contents.length > 15 * 1024 * 1024) throw new Error('Images must be 15 MB or smaller.');
+  const uploaded = await uploadToCloudinary(contents, detected.contentType);
+  return { file: uploaded.url, url: uploaded.deliveryUrl, contentType: detected.contentType, uploadedAt: new Date().toISOString() };
 };
 
 const saveCommunityImage = async (dataUrl) => {
-  if (typeof dataUrl !== 'string') throw new Error('Choose a JPG, PNG, or WebP image.');
-  const parsed = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
-  if (!parsed) throw new Error('Use a JPG, PNG, or WebP image.');
+  if (typeof dataUrl !== 'string') throw new Error('Choose an image file.');
+  const parsed = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl.trim());
+  if (!parsed) throw new Error('The selected file is not a real image.');
   const contents = Buffer.from(parsed[2], 'base64');
-  if (!contents.length || contents.length > 5 * 1024 * 1024) throw new Error('Community images must be 5 MB or smaller.');
-  const isPng = contents.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const isJpeg = contents.length >= 3 && contents[0] === 0xff && contents[1] === 0xd8 && contents[2] === 0xff;
-  const isWebp = contents.length >= 12 && contents.toString('ascii', 0, 4) === 'RIFF' && contents.toString('ascii', 8, 12) === 'WEBP';
-  if ((parsed[1] === 'png' && !isPng) || (parsed[1] === 'jpeg' && !isJpeg) || (parsed[1] === 'webp' && !isWebp)) {
-    throw new Error('The image content does not match its file type.');
-  }
-  const extension = parsed[1] === 'jpeg' ? 'jpg' : parsed[1];
-  const contentType = parsed[1] === 'jpeg' ? 'image/jpeg' : `image/${parsed[1]}`;
-  const url = await uploadToCloudinary(contents, contentType);
-  return { file: url, url, contentType };
+  const detected = detectUploadType(contents);
+  if (!detected || detected.kind !== 'image') throw new Error('The selected file is not a supported image.');
+  if (!contents.length || contents.length > 10 * 1024 * 1024) throw new Error('Community images must be 10 MB or smaller.');
+  const uploaded = await uploadToCloudinary(contents, detected.contentType);
+  return { file: uploaded.url, url: uploaded.deliveryUrl, contentType: detected.contentType };
 };
 const removeCommunityMedia = (file) => {
   if (!file || /^https?:\/\//i.test(file) || path.basename(file) !== file) return;
@@ -3014,6 +3030,7 @@ const removeCommunityMedia = (file) => {
 };
 
 app.post('/api/matches/:id/result', async (req, res) => {
+  console.info(`[match-result] received match=${req.params.id}`);
   const matches = readMatches();
   const match = matches[req.params.id];
   const users = readUsers();
@@ -3031,8 +3048,10 @@ app.post('/api/matches/:id/result', async (req, res) => {
   try {
     evidence = await saveScoreEvidence(match.id, user.id, req.body.evidence);
   } catch (error) {
+    console.warn(`[match-result] evidence rejected match=${match.id}: ${error.message}`);
     return res.status(400).json({ message: error.message });
   }
+  console.info(`[match-result] evidence uploaded match=${match.id}`);
   const isChallenger = user.email === match.challengerEmail;
   const report = {
     challengerScore: isChallenger ? req.body.yourScore : req.body.opponentScore,
@@ -3053,15 +3072,11 @@ app.post('/api/matches/:id/result', async (req, res) => {
   let ownerNotified = null;
 
   if (!otherReport) {
-    match.status = 'awaiting-opponent';
+    match.status = 'pending-owner';
+    match.result.reviewNote = 'One player report received. Awaiting the opponent report or administrator review.';
   } else {
     const scoresMatch = report.challengerScore === otherReport.challengerScore && report.opponentScore === otherReport.opponentScore;
-    const bothHaveEvidence = Boolean(
-      report.evidence?.file &&
-      otherReport.evidence?.file &&
-      fs.existsSync(path.join(EVIDENCE_DIR, path.basename(report.evidence.file))) &&
-      fs.existsSync(path.join(EVIDENCE_DIR, path.basename(otherReport.evidence.file)))
-    );
+    const bothHaveEvidence = Boolean(report.evidence?.file && otherReport.evidence?.file);
 
     if (scoresMatch && bothHaveEvidence) {
       match.status = 'pending-owner';
@@ -3074,6 +3089,7 @@ app.post('/api/matches/:id/result', async (req, res) => {
   }
 
   writeMatches(matches);
+  console.info(`[match-result] saved match=${match.id} status=${match.status} reports=${Object.keys(match.result.reports).length}`);
 
   if (!otherReport && users[otherEmail]) {
     const opponent = users[otherEmail];
@@ -3129,7 +3145,7 @@ app.post('/api/matches/:id/result', async (req, res) => {
       : match.status === 'disputed'
         ? `The reports differ.${ownerNotified ? ' The owner has been notified to review both screenshots.' : ' Pending owner review of screenshots.'}`
         : match.status === 'pending-owner'
-          ? `Both reports and screenshots match.${ownerNotified ? ' The administrator will verify the result before it is approved.' : ' The result is awaiting administrator verification.'}`
+          ? `${otherReport ? 'Both reports and screenshots match.' : 'One player report was received.'}${ownerNotified ? ' The administrator will verify the result before it is approved.' : ' The result is awaiting administrator verification.'}`
         : `Score submitted.${opponentNotified === false ? ' Opponent email delivery failed.' : ' Waiting for your opponent to confirm with their own report.'}`,
     ownerReviewConfigured
   });
@@ -3295,7 +3311,7 @@ app.get('/api/admin/matches/:id/evidence/:playerId', (req, res) => {
   const player = Object.values(readUsers()).find((candidate) => candidate.id === req.params.playerId);
   const report = player && match.result?.reports?.[player.email];
   if (!report?.evidence?.file) return res.sendStatus(404);
-  if (/^https?:\/\//i.test(report.evidence.file)) return res.redirect(302, report.evidence.file);
+  if (/^https?:\/\//i.test(report.evidence.file)) return res.redirect(302, cloudinaryImageDelivery(report.evidence.file));
   const file = path.join(EVIDENCE_DIR, path.basename(report.evidence.file));
   if (!fs.existsSync(file)) return res.status(404).json({ message: 'The evidence file is unavailable.' });
   res.setHeader('Content-Type', /^image\/(png|jpeg|webp|gif)$/i.test(String(report.evidence.contentType || '')) ? report.evidence.contentType : 'application/octet-stream');
@@ -4377,11 +4393,13 @@ app.get('/api/site/seasons', (req, res) => {
 
 const statusMediaFromDataUrl = (value) => {
   if (typeof value !== 'string' || value.length > 12 * 1024 * 1024) throw new Error('Choose an image or video up to 8 MB.');
-  const match = /^data:(image\/(?:png|jpeg|webp|gif)|video\/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)$/i.exec(value.trim());
-  if (!match) throw new Error('Use a PNG, JPEG, WebP, GIF, MP4, or WebM file.');
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/i.exec(value.trim());
+  if (!match) throw new Error('Use a supported image or video file.');
   const contents = Buffer.from(match[2], 'base64');
+  const detected = detectUploadType(contents);
+  if (!detected || !['image', 'video'].includes(detected.kind)) throw new Error('The selected file is not a real image or video.');
   if (!contents.length || contents.length > 8 * 1024 * 1024) throw new Error('Status media must be 8 MB or smaller.');
-  return { contents, contentType: match[1].toLowerCase() };
+  return { contents, contentType: detected.contentType };
 };
 
 app.get('/api/statuses', (req, res) => {
@@ -4415,7 +4433,8 @@ app.post('/api/statuses', async (req, res) => {
     if (req.body?.mediaDataUrl) {
       const media = statusMediaFromDataUrl(req.body.mediaDataUrl);
       mediaType = media.contentType;
-      mediaUrl = await uploadToCloudinary(media.contents, media.contentType, media.contentType.startsWith('video/') ? 'video' : 'image');
+      const uploaded = await uploadToCloudinary(media.contents, media.contentType, media.contentType.startsWith('video/') ? 'video' : 'image');
+      mediaUrl = uploaded.deliveryUrl || uploaded.url;
     }
   } catch (error) { return res.status(400).json({ message: error.message }); }
   const now = new Date();

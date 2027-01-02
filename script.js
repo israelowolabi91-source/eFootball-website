@@ -2822,6 +2822,21 @@ const addMatchAction = (parent, action, id, text, primary = false) => {
 	parent.append(button);
 };
 
+const isRealImageFile = async (file) => {
+	if (!file || !file.size) return false;
+	const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+	const ascii = (start, length) => String.fromCharCode(...bytes.slice(start, start + length));
+	const png = bytes.length >= 8 && ascii(0, 8) === '\x89PNG\r\n\x1a\n';
+	const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+	const gif = ascii(0, 3) === 'GIF';
+	const bmp = ascii(0, 2) === 'BM';
+	const webp = ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+	const tiff = (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) || (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a);
+	const brand = ascii(8, 4).toLowerCase();
+	const avifOrHeif = ascii(4, 4) === 'ftyp' && ['avif', 'avis', 'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand);
+	return png || jpeg || gif || bmp || webp || tiff || avifOrHeif;
+};
+
 const makeScoreForm = (match) => {
 	const form = makeMatchElement('form', 'match-result-form');
 	form.dataset.matchId = match.id;
@@ -2860,12 +2875,12 @@ const makeScoreForm = (match) => {
 	your.input.addEventListener('input', updateScorelinePreview);
 	opponent.input.addEventListener('input', updateScorelinePreview);
 	form.append(scorelinePreview);
-	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · any image format · up to 100 MB');
+	const evidenceLabel = makeMatchElement('label', 'match-evidence-field', 'Add match screenshot · any image format · compressed to about 10 MB');
 	const evidence = document.createElement('input');
 	evidence.name = 'evidence';
 	evidence.type = 'file';
 	evidence.accept = 'image/*';
-	evidence.setAttribute('aria-label', 'Required match screenshot, any image format, maximum 100 megabytes');
+	evidence.setAttribute('aria-label', 'Required match screenshot, any image format, compressed to about 10 megabytes');
 	evidenceLabel.append(evidence);
 	const evidencePreview = makeMatchElement('div', 'match-evidence-preview');
 	evidencePreview.hidden = true;
@@ -2875,6 +2890,7 @@ const makeScoreForm = (match) => {
 		const selection = ++evidenceSelection;
 		const file = evidence.files?.[0];
 		form._compressedEvidence = null;
+		form._originalEvidence = null;
 		if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
 		previewObjectUrl = null;
 		if (!file) {
@@ -2882,10 +2898,10 @@ const makeScoreForm = (match) => {
 			evidencePreview.replaceChildren();
 			return;
 		}
-		if (file.size > 100 * 1024 * 1024) {
+		if (file.size > 20 * 1024 * 1024) {
 			evidence.value = '';
 			evidencePreview.hidden = true;
-			matchMessage(challengeStatusMessage, 'Choose an image smaller than 100 MB. It will be converted and compressed before upload.', true);
+			matchMessage(challengeStatusMessage, 'That file is too large. Choose an image smaller than 20 MB.', true);
 			return;
 		}
 		const preview = document.createElement('img');
@@ -2919,6 +2935,10 @@ const makeScoreForm = (match) => {
 		(async () => {
 			let bitmap;
 			try {
+				if (!(await isRealImageFile(file))) {
+					status.textContent = 'Not an image. Choose a real PNG, JPEG, WebP, GIF, BMP, AVIF, HEIC, or TIFF file.';
+					return;
+				}
 				let imageFile = file;
 				if (/\.hei[cf]$/i.test(file.name || '') || ['image/heic', 'image/heif'].includes((file.type || '').toLowerCase())) {
 					if (!window.heic2any) {
@@ -2935,7 +2955,7 @@ const makeScoreForm = (match) => {
 					if (!(imageFile instanceof Blob)) throw new Error('Could not convert this HEIC image. Try exporting it as PNG or JPEG.');
 				}
 				if (typeof createImageBitmap === 'function') {
-					try { bitmap = await createImageBitmap(imageFile); } catch {}
+					try { bitmap = await createImageBitmap(imageFile, { imageOrientation: 'from-image' }); } catch { try { bitmap = await createImageBitmap(imageFile); } catch {} }
 				}
 				if (!bitmap) {
 					const objectUrl = URL.createObjectURL(imageFile);
@@ -2943,7 +2963,7 @@ const makeScoreForm = (match) => {
 						const image = new Image();
 						await new Promise((resolve, reject) => {
 							image.onload = resolve;
-							image.onerror = () => reject(new Error('This browser cannot read this image format. Try exporting the screenshot as PNG or JPEG.'));
+						image.onerror = () => reject(new Error('Preview unavailable. The original image can still be uploaded.'));
 							image.src = objectUrl;
 						});
 						bitmap = image;
@@ -2953,17 +2973,18 @@ const makeScoreForm = (match) => {
 				}
 				if (selection !== evidenceSelection || evidence.files?.[0] !== file) return;
 				if (!bitmap.width || !bitmap.height) throw new Error('Could not read the image dimensions.');
-				const scale = Math.min(1, 3840 / Math.max(bitmap.width, bitmap.height));
+				const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
 				const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
-				const context = canvas.getContext('2d');
+				const context = canvas.getContext('2d', { alpha: false });
 				if (!context) throw new Error('Could not prepare the screenshot. Try another image.');
+				context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
 				context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 				let blob = null;
-				for (const quality of [0.9, 0.86, 0.82, 0.78, 0.74, 0.7, 0.66]) {
+				for (const quality of [0.88, 0.85, 0.82, 0.78, 0.74, 0.7, 0.66]) {
 					blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-					if (blob && blob.size <= 12 * 1024 * 1024) break;
+					if (blob && blob.size <= 10 * 1024 * 1024) break;
 				}
-				if (!blob || blob.size > 12 * 1024 * 1024) throw new Error('This image is too large to upload after conversion. Choose a smaller screenshot.');
+				if (!blob || blob.size > 10 * 1024 * 1024) throw new Error('This image is too large after compression. Choose a smaller image.');
 				const compressedEvidence = await new Promise((resolve, reject) => {
 					const reader = new FileReader();
 					reader.onload = () => resolve(reader.result);
@@ -2978,11 +2999,17 @@ const makeScoreForm = (match) => {
 				previewObjectUrl = null;
 			} catch (error) {
 				if (selection !== evidenceSelection) return;
-				status.textContent = error.message.includes('image format') || error.message.includes('HEIC')
-					? error.message
-					: 'This image could not be read or prepared. Try another image format or a smaller image.';
-				form._compressedEvidence = null;
+				try {
+					const reader = new FileReader();
+					const original = await new Promise((resolve, reject) => { reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+					form._originalEvidence = original;
+					status.textContent = `${file.name || 'Selected image'} · ${(file.size / 1024 / 1024).toFixed(1)} MB · preview unavailable, upload still allowed`;
+				} catch {
+					status.textContent = 'The file could not be read. Choose another image.';
+					form._originalEvidence = null;
+				}
 			} finally {
+				if (previewObjectUrl) { URL.revokeObjectURL(previewObjectUrl); previewObjectUrl = null; }
 				bitmap?.close();
 			}
 		})();
@@ -2995,9 +3022,9 @@ const makeScoreForm = (match) => {
 		validation.textContent = '';
 		if (!form.elements.yourScore.checkValidity() || !form.elements.opponentScore.checkValidity()) { validation.textContent = 'Enter both scores from 0 to 99.'; return; }
 		if (!evidence.files?.[0]) { validation.textContent = 'Add a screenshot to continue.'; return; }
-		if (!form._compressedEvidence) { validation.textContent = 'Your screenshot is still preparing or could not be converted. Choose it again or use a smaller image.'; return; }
+		if (!form._compressedEvidence && !form._originalEvidence) { validation.textContent = 'Your screenshot is still preparing. Please wait or choose it again.'; return; }
 		reviewPanel.replaceChildren(makeMatchElement('h4', '', 'Confirm your result'), makeMatchElement('p', '', scorelinePreview.textContent), makeMatchElement('img', 'match-review-image'), makeMatchElement('p', '', 'Both players must agree, or an admin reviews it.'));
-		reviewPanel.querySelector('img').src = form._compressedEvidence;
+		reviewPanel.querySelector('img').src = form._compressedEvidence || form._originalEvidence;
 		const edit = makeMatchElement('button', 'challenge-secondary-button', 'Edit score or screenshot');
 		edit.type = 'button';
 		edit.addEventListener('click', () => {
@@ -3973,7 +4000,7 @@ document.querySelector('#my-matches-list')?.addEventListener('submit', async (ev
 	event.preventDefault();
 	const button = form.querySelector('button[type="submit"]');
 	if (form.dataset.submitting === 'true') return;
-	const evidence = form._compressedEvidence;
+	const evidence = form._compressedEvidence || form._originalEvidence;
 	if (!evidence) {
 		const validation = form.querySelector('.match-inline-validation');
 		if (validation) validation.textContent = 'Add a screenshot to continue.';
@@ -4036,7 +4063,9 @@ document.querySelector('#owner-review-list')?.addEventListener('click', async (e
 		if (!response.ok) throw new Error('The submitted screenshot could not be loaded.');
 		const image = makeMatchElement('img', 'owner-evidence-image');
 		image.alt = 'Submitted match scoreline screenshot';
-		image.src = URL.createObjectURL(await response.blob());
+		const imageUrl = URL.createObjectURL(await response.blob());
+		image.src = imageUrl;
+		image.addEventListener('load', () => image.addEventListener('error', () => URL.revokeObjectURL(imageUrl), { once: true }), { once: true });
 		button.replaceWith(image);
 	} catch (error) {
 		matchMessage(challengeStatusMessage, error.message, true);

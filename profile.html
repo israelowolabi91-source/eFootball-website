@@ -506,12 +506,20 @@
         };
 
         // Normalize and optimize player photos for avatars. Accommodates any picture aspect ratio, orientation, or phone format.
-        const isImageFile = (file) => {
-            if (!file) return false;
-            if (/\.(pdf|zip|rar|7z|tar|gz|exe|dmg|mp4|mov|avi|mkv|mp3|wav|doc|docx|xls|xlsx|txt)$/i.test(file.name || '')) return false;
-            if (/^image\//i.test(file.type || '')) return true;
-            if (/\.(avif|bmp|gif|hei[cf]|ico|jfif|jpe?g|png|svg|tif?f|webp)$/i.test(file.name || '')) return true;
-            return (!file.type || file.type === 'application/octet-stream');
+        const isImageFile = async (file) => {
+            if (!file || !file.size) return false;
+            const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+            const ascii = (start, length) => String.fromCharCode(...bytes.slice(start, start + length));
+            const png = bytes.length >= 8 && ascii(0, 8) === '\x89PNG\r\n\x1a\n';
+            const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+            const gif = ascii(0, 3) === 'GIF';
+            const bmp = ascii(0, 2) === 'BM';
+            const webp = ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+            const tiff = (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) || (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a);
+            const ftyp = ascii(4, 4) === 'ftyp';
+            const brand = ascii(8, 4).toLowerCase();
+            const avifOrHeif = ftyp && ['avif', 'avis', 'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand);
+            return png || jpeg || gif || bmp || webp || tiff || avifOrHeif;
         };
 
         const loadFileAsImageSource = async (file) => {
@@ -583,8 +591,8 @@
         };
 
         const photoToDataUrl = async (file) => {
-            if (!isImageFile(file)) throw new Error('Choose an image file for your player photo.');
-            if (file.size > 100 * 1024 * 1024) throw new Error('Choose a photo smaller than 100 MB.');
+            if (!(await isImageFile(file))) throw new Error('Choose a real image file for your player photo.');
+            if (file.size > 20 * 1024 * 1024) throw new Error('Choose a photo smaller than 20 MB.');
 
             const decoded = await loadFileAsImageSource(file);
             try {
@@ -973,7 +981,7 @@
                                         <div class="profile-photo-preview" id="profile-photo-preview">${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="Current profile photo">` : `<span>${escapeHtml(gamerTag.slice(0, 1).toUpperCase())}</span>`}</div>
                                         <div class="profile-photo-controls">
                                             <input type="file" id="edit-avatar-photo" accept="image/*">
-                                            <small>Choose any picture from your phone or device (up to 100 MB). It will be centered, cropped, and optimized for your profile.</small>
+                                            <small>Choose any picture from your phone or device (up to 20 MB before optimization). It will be centered, cropped, and optimized for your profile.</small>
                                             <button type="button" class="profile-photo-remove" id="remove-avatar-photo" ${avatarUrl ? '' : 'hidden'}>Remove photo</button>
                                         </div>
                                     </div>
@@ -1145,9 +1153,9 @@
                     if (!file) return;
                     removeProfilePhoto = false;
                     const status = document.getElementById('profile-form-status');
-                    if (!isImageFile(file) || file.size > 25 * 1024 * 1024) {
+                    if (!(await isImageFile(file)) || file.size > 20 * 1024 * 1024) {
                         photoInput.value = '';
-                        status.textContent = 'Choose an image smaller than 25 MB.';
+                        status.textContent = 'Choose a real image smaller than 20 MB.';
                         return;
                     }
                     status.textContent = 'Preparing your photo…';

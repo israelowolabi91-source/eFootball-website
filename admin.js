@@ -864,9 +864,10 @@
             const response = await fetch(button.dataset.evidenceUrl, { credentials: 'same-origin', headers: { 'X-Admin-Key': currentAdminKey }, cache: 'no-store' });
             if (!response.ok) throw new Error(response.status === 404 ? 'This screenshot is no longer available.' : 'Could not load this screenshot. Check your admin access and retry.');
             const blob = await response.blob();
-            if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) throw new Error('The evidence file is not a supported image.');
-            const image = document.createElement('img'); image.className = 'admin-evidence-image'; image.alt = `Score screenshot submitted by ${button.getAttribute('aria-label').replace(/^View | screenshot.*$/g, '')}`; image.src = URL.createObjectURL(blob);
-            const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'admin-evidence-hide'; hide.textContent = 'Hide screenshot'; hide.addEventListener('click', () => { image.remove(); hide.remove(); button.hidden = false; button.disabled = false; button.querySelector('strong').textContent = 'View submitted screenshot'; });
+            if (!blob.type.startsWith('image/')) throw new Error('The evidence file is not a supported image.');
+            const image = document.createElement('img'); image.className = 'admin-evidence-image'; image.alt = `Score screenshot submitted by ${button.getAttribute('aria-label').replace(/^View | screenshot.*$/g, '')}`;
+            const imageUrl = URL.createObjectURL(blob); image.src = imageUrl;
+            const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'admin-evidence-hide'; hide.textContent = 'Hide screenshot'; hide.addEventListener('click', () => { URL.revokeObjectURL(imageUrl); image.remove(); hide.remove(); button.hidden = false; button.disabled = false; button.querySelector('strong').textContent = 'View submitted screenshot'; });
             slot.append(image, hide); button.hidden = true; button.disabled = false;
         } catch (error) { showToast(error.message, 'error'); button.disabled = false; button.querySelector('strong').textContent = 'Retry screenshot'; }
     });

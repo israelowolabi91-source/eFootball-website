@@ -883,7 +883,8 @@ playerStatusForm?.addEventListener('submit', async (event) => {
 	const submit = playerStatusForm.querySelector('button[type="submit"]'); submit.disabled = true;
 	try {
 		let mediaDataUrl = null;
-		if (file) mediaDataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('The selected media could not be read.')); reader.readAsDataURL(file); });
+		if (file && (file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name || ''))) mediaDataUrl = await prepareCommunityImage(file);
+		else if (file) mediaDataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('The selected media could not be read.')); reader.readAsDataURL(file); });
 		const result = await communityRequest('/api/statuses', { method: 'POST', body: JSON.stringify({ caption: playerStatusCaption.value.trim(), mediaDataUrl }) });
 		communityStatus(playerStatusFeedback, result.message); playerStatusForm.reset(); playerStatusForm.hidden = true; playerStatusOpen.hidden = false; await loadPlayerStatuses();
 	} catch (error) { communityStatus(playerStatusFeedback, error.message, true); }
@@ -1088,9 +1089,9 @@ postImageInput.addEventListener('change', () => {
 	postImagePreview.hidden = true;
 	const file = postImageInput.files?.[0];
 	if (!file) return;
-	if (file.size > 100 * 1024 * 1024) {
+	if (file.size > 20 * 1024 * 1024) {
 		postImageInput.value = '';
-		communityStatus(postStatus, 'Choose an image smaller than 100 MB.', true);
+		communityStatus(postStatus, 'Choose an image smaller than 20 MB.', true);
 		return;
 	}
 	const image = communityNode('img');
