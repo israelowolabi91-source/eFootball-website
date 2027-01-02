@@ -4,8 +4,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
-const zlib = require('node:zlib');
 const express = require('express');
+const compression = require('compression');
 const Database = require('./postgres-sync');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
@@ -17,48 +17,7 @@ const { createApprovedMatchEmail } = require('./match-approval-email');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use((req, res, next) => {
-  if (req.method === 'HEAD' || !/\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))) return next();
-  const originalWrite = res.write.bind(res);
-  const originalEnd = res.end.bind(res);
-  let gzip = null;
-  let decided = false;
-
-  const initCompression = () => {
-    if (decided) return;
-    decided = true;
-    const contentType = String(res.getHeader('Content-Type') || '');
-    const contentLength = Number(res.getHeader('Content-Length') || 0);
-    const alreadyEncoded = Boolean(res.getHeader('Content-Encoding'));
-    const compressible = /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg\+xml)/i.test(contentType);
-    if (alreadyEncoded || res.statusCode === 204 || res.statusCode === 304 || !compressible || (contentLength > 0 && contentLength < 1024)) {
-      return;
-    }
-    res.removeHeader('Content-Length');
-    res.setHeader('Content-Encoding', 'gzip');
-    res.setHeader('Vary', 'Accept-Encoding');
-    gzip = zlib.createGzip({ level: 6 });
-    gzip.on('data', (chunk) => originalWrite(chunk));
-    gzip.on('end', () => originalEnd());
-  };
-
-  res.write = (chunk, encoding, callback) => {
-    initCompression();
-    if (gzip) return gzip.write(chunk, encoding, callback);
-    return originalWrite(chunk, encoding, callback);
-  };
-  res.end = (chunk, encoding, callback) => {
-    initCompression();
-    if (gzip) {
-      if (chunk) gzip.write(chunk, encoding);
-      gzip.end();
-      if (typeof callback === 'function') callback();
-      return res;
-    }
-    return originalEnd(chunk, encoding, callback);
-  };
-  next();
-});
+app.use(compression());
 const PORT = Number(process.env.PORT || 3000);
 const configuredBaseUrl = String(process.env.BASE_URL || `http://localhost:${PORT}`).trim().replace(/\/+$/, '');
 let parsedBaseUrl;
