@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const zlib = require('node:zlib');
 const express = require('express');
 const Database = require('./postgres-sync');
 const bcrypt = require('bcryptjs');
@@ -16,6 +17,48 @@ const { createApprovedMatchEmail } = require('./match-approval-email');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  if (req.method === 'HEAD' || !/\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))) return next();
+  const originalWrite = res.write.bind(res);
+  const originalEnd = res.end.bind(res);
+  let gzip = null;
+  let decided = false;
+
+  const initCompression = () => {
+    if (decided) return;
+    decided = true;
+    const contentType = String(res.getHeader('Content-Type') || '');
+    const contentLength = Number(res.getHeader('Content-Length') || 0);
+    const alreadyEncoded = Boolean(res.getHeader('Content-Encoding'));
+    const compressible = /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg\+xml)/i.test(contentType);
+    if (alreadyEncoded || res.statusCode === 204 || res.statusCode === 304 || !compressible || (contentLength > 0 && contentLength < 1024)) {
+      return;
+    }
+    res.removeHeader('Content-Length');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    gzip = zlib.createGzip({ level: 6 });
+    gzip.on('data', (chunk) => originalWrite(chunk));
+    gzip.on('end', () => originalEnd());
+  };
+
+  res.write = (chunk, encoding, callback) => {
+    initCompression();
+    if (gzip) return gzip.write(chunk, encoding, callback);
+    return originalWrite(chunk, encoding, callback);
+  };
+  res.end = (chunk, encoding, callback) => {
+    initCompression();
+    if (gzip) {
+      if (chunk) gzip.write(chunk, encoding);
+      gzip.end();
+      if (typeof callback === 'function') callback();
+      return res;
+    }
+    return originalEnd(chunk, encoding, callback);
+  };
+  next();
+});
 const PORT = Number(process.env.PORT || 3000);
 const configuredBaseUrl = String(process.env.BASE_URL || `http://localhost:${PORT}`).trim().replace(/\/+$/, '');
 let parsedBaseUrl;
@@ -288,24 +331,54 @@ database.exec(`
     ON profile_feedback (sender_email, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_profile_feedback_created
     ON profile_feedback (created_at DESC);
+  CREATE TABLE IF NOT EXISTS user_notifications (
+    id TEXT PRIMARY KEY,
+    user_email TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'message',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL DEFAULT 'League System',
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_notifications_user_created
+    ON user_notifications (user_email, created_at DESC);
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS event_kind TEXT NOT NULL DEFAULT 'tournament';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS platform TEXT NOT NULL DEFAULT 'Any platform';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS registration_deadline TEXT NOT NULL DEFAULT '';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS prize TEXT NOT NULL DEFAULT '';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS rules TEXT NOT NULL DEFAULT '';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS settings_json TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'pending';
+  ALTER TABLE member_tournaments ADD COLUMN IF NOT EXISTS admin_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT '';
+  ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS is_pinned INTEGER NOT NULL DEFAULT 0;
 `);
-const memberTournamentColumns = new Set(database.pragma('table_info(member_tournaments)').map((column) => column.name));
-const memberTournamentColumnMigrations = {
-  event_kind: "TEXT NOT NULL DEFAULT 'tournament'",
-  platform: "TEXT NOT NULL DEFAULT 'Any platform'",
-  registration_deadline: "TEXT NOT NULL DEFAULT ''",
-  prize: "TEXT NOT NULL DEFAULT ''",
-  rules: "TEXT NOT NULL DEFAULT ''",
-  settings_json: "TEXT NOT NULL DEFAULT '{}'",
-  review_status: "TEXT NOT NULL DEFAULT 'pending'",
-  admin_note: "TEXT NOT NULL DEFAULT ''"
+const isUniqueViolation = (error) => error?.code === '23505' || String(error?.code || '').startsWith('SQLITE_CONSTRAINT_UNIQUE') || String(error?.code || '').startsWith('SQLITE_CONSTRAINT_PRIMARYKEY');
+const isConstraintViolation = (error) => ['23505', '23503', '23502', '23514'].includes(error?.code) || String(error?.code || '').startsWith('SQLITE_CONSTRAINT');
+const insertUserNotification = database.prepare(`
+  INSERT INTO user_notifications (id, user_email, kind, title, body, link, sender_name, is_read, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+`);
+const createUserNotification = (userEmail, { kind = 'message', title = 'Notification', body = '', link = '', senderName = 'League System' } = {}) => {
+  const email = String(userEmail || '').trim().toLowerCase();
+  if (!email) return;
+  try {
+    insertUserNotification.run(
+      `notif-${crypto.randomUUID()}`,
+      email,
+      String(kind || 'message').slice(0, 32),
+      String(title || 'Notification').slice(0, 140),
+      String(body || '').slice(0, 600),
+      String(link || '').slice(0, 300),
+      String(senderName || 'League System').slice(0, 80),
+      new Date().toISOString()
+    );
+  } catch (error) {
+    console.error('Could not create user notification:', error.message);
+  }
 };
-for (const [column, definition] of Object.entries(memberTournamentColumnMigrations)) {
-  if (!memberTournamentColumns.has(column)) database.exec(`ALTER TABLE member_tournaments ADD COLUMN ${column} ${definition}`);
-}
-const communityPostColumns = new Set(database.pragma('table_info(community_posts)').map((column) => column.name));
-if (!communityPostColumns.has('tags')) database.exec("ALTER TABLE community_posts ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
-if (!communityPostColumns.has('is_pinned')) database.exec('ALTER TABLE community_posts ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
 const selectSiteContent = database.prepare('SELECT content_json FROM site_content WHERE key = ?');
 const upsertSiteContent = database.prepare(`
   INSERT INTO site_content (key, content_json, updated_at)
@@ -326,6 +399,7 @@ const setSiteContent = (key, value) => {
   upsertSiteContent.run(key, JSON.stringify(value), new Date().toISOString());
 };
 const selectUsers = database.prepare('SELECT email, profile_json FROM users');
+const selectSessionUser = database.prepare('SELECT profile_json FROM users WHERE session_token_hash = ? LIMIT 1');
 const selectPlayerReport = database.prepare('SELECT 1 FROM player_reports WHERE match_id = ? AND reporter_email = ?');
 const selectMatchChatMessages = database.prepare(`
   SELECT id, sender_email, message, created_at
@@ -397,16 +471,34 @@ const upsertUser = database.prepare(`${userInsertSql} ON CONFLICT(email) DO UPDA
   session_expires = excluded.session_expires,
   profile_json = excluded.profile_json`);
 const deleteUser = database.prepare('DELETE FROM users WHERE email = ?');
+const DATA_CACHE_TTL_MS = 5000;
+let cachedMatches = null;
+let cachedMatchesAt = 0;
+let cachedUsers = null;
+let cachedUsersAt = 0;
+const invalidateUsersCache = () => { cachedUsers = null; cachedUsersAt = 0; };
+const invalidateMatchesCache = () => { cachedMatches = null; cachedMatchesAt = 0; };
+
 const saveUsers = database.transaction((users) => {
   for (const [email, user] of Object.entries(users)) {
     upsertUser.run(userParameters(email, user));
   }
+  invalidateUsersCache();
 });
-const readStoredMatches = () => Object.fromEntries(database.prepare('SELECT id, data_json FROM match_records').all().map(({ id, data_json }) => [id, JSON.parse(data_json)]));
+const readStoredMatches = () => {
+  if (cachedMatches && Date.now() - cachedMatchesAt < DATA_CACHE_TTL_MS) {
+    return structuredClone(cachedMatches);
+  }
+  const fresh = Object.fromEntries(database.prepare('SELECT id, data_json FROM match_records').all().map(({ id, data_json }) => [id, JSON.parse(data_json)]));
+  cachedMatches = fresh;
+  cachedMatchesAt = Date.now();
+  return structuredClone(fresh);
+};
 const writeStoredMatches = (matches) => {
   const upsert = database.prepare(`INSERT INTO match_records (id, data_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`);
   const save = database.transaction((records) => { for (const [id, match] of Object.entries(records)) upsert.run(id, JSON.stringify(match), new Date().toISOString()); });
   save(matches);
+  invalidateMatchesCache();
 };
 
 const rescheduleMatch = async (req, res) => {
@@ -560,6 +652,9 @@ const updateMatchConfirmations = (req, res) => {
   res.json({ ok: true });
 };
 const readUsers = () => {
+  if (cachedUsers && Date.now() - cachedUsersAt < DATA_CACHE_TTL_MS) {
+    return structuredClone(cachedUsers);
+  }
   const users = Object.fromEntries(selectUsers.all().map(({ email, profile_json }) => [email, JSON.parse(profile_json)]));
   const usersByEmail = new Map(Object.entries(users).map(([email, user]) => [
     String(user.email || email).trim().toLowerCase(),
@@ -603,22 +698,26 @@ const readUsers = () => {
     }
   }
   if (changed) saveUsers(users);
-  return users;
+  cachedUsers = users;
+  cachedUsersAt = Date.now();
+  return structuredClone(users);
 };
 const writeUsers = (users) => {
   saveUsers(users);
 };
-const legacyUsersImported = database.prepare("SELECT 1 FROM app_migrations WHERE name = 'users-json-import'").get();
-if (!legacyUsersImported) {
+const completedMigrations = new Set(database.prepare('SELECT name FROM app_migrations').all().map((row) => row.name));
+const existingSiteKeys = new Set(database.prepare('SELECT key FROM site_content').all().map((row) => row.key));
+
+if (!completedMigrations.has('users-json-import')) {
   if (fs.existsSync(USERS_FILE)) {
     const legacyUsers = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
     if (Object.keys(legacyUsers).length) writeUsers(legacyUsers);
   }
-  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('users-json-import', ?)").run(new Date().toISOString());
+  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('users-json-import', ?) ON CONFLICT(name) DO NOTHING").run(new Date().toISOString());
 }
 
 // Start with an empty public site until an administrator publishes real content.
-if (!getSiteContent('announcement')) {
+if (!existingSiteKeys.has('announcement')) {
   setSiteContent('announcement', {
     active: false,
     text: '',
@@ -627,12 +726,11 @@ if (!getSiteContent('announcement')) {
     type: 'gold'
   });
 }
-if (!getSiteContent('tournaments')) setSiteContent('tournaments', []);
-if (!getSiteContent('clubs')) setSiteContent('clubs', []);
-if (!getSiteContent('bracket')) setSiteContent('bracket', null);
+if (!existingSiteKeys.has('tournaments')) setSiteContent('tournaments', []);
+if (!existingSiteKeys.has('clubs')) setSiteContent('clubs', []);
+if (!existingSiteKeys.has('bracket')) setSiteContent('bracket', null);
 
-const demoContentMigration = database.prepare("SELECT 1 FROM app_migrations WHERE name = 'remove-seeded-demo-content-v1'").get();
-if (!demoContentMigration) {
+if (!completedMigrations.has('remove-seeded-demo-content-v1')) {
   const announcement = getSiteContent('announcement');
   if (announcement?.text === 'Season 04 League Cup registrations are live! Enter the 32-player knockout bracket.') {
     setSiteContent('announcement', { active: false, text: '', linkText: '', linkUrl: '', type: 'gold' });
@@ -651,11 +749,10 @@ if (!demoContentMigration) {
   if (bracket?.round1?.some((match) => ['NovaBlade (1)', 'Rex Orion (2)', 'BlueStrike (3)'].includes(match.p1))) {
     setSiteContent('bracket', null);
   }
-  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('remove-seeded-demo-content-v1', ?)").run(new Date().toISOString());
+  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('remove-seeded-demo-content-v1', ?) ON CONFLICT(name) DO NOTHING").run(new Date().toISOString());
 }
 
-const cupTitleMigration = database.prepare("SELECT 1 FROM app_migrations WHERE name = 'normalize-featured-cup-title-v1'").get();
-if (!cupTitleMigration) {
+if (!completedMigrations.has('normalize-featured-cup-title-v1')) {
   const tournaments = getSiteContent('tournaments', []);
   let changed = false;
   if (Array.isArray(tournaments)) {
@@ -667,11 +764,10 @@ if (!cupTitleMigration) {
     }
   }
   if (changed) setSiteContent('tournaments', tournaments);
-  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('normalize-featured-cup-title-v1', ?)").run(new Date().toISOString());
+  database.prepare("INSERT INTO app_migrations (name, completed_at) VALUES ('normalize-featured-cup-title-v1', ?) ON CONFLICT(name) DO NOTHING").run(new Date().toISOString());
 }
 
-const starterTournamentMigration = database.prepare("SELECT 1 FROM app_migrations WHERE name = 'seed-community-events-v1'").get();
-if (!starterTournamentMigration) {
+if (!completedMigrations.has('seed-community-events-v1')) {
   const existingTournaments = getSiteContent('tournaments', []);
   const starterEvents = [
       {
@@ -786,6 +882,18 @@ const setSessionCookie = (req, res, user) => {
 const clearSessionCookie = (req, res) => {
   const secure = process.env.NODE_ENV === 'production' || req.secure;
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`);
+};
+const hasValidSession = (req) => {
+  const token = readCookie(req, SESSION_COOKIE);
+  if (!token) return false;
+  const row = selectSessionUser.get(hashToken(token));
+  if (!row) return false;
+  try {
+    const user = JSON.parse(row.profile_json);
+    return Boolean(user && !isDemoAccount(user) && user.verified && user.sessionExpires && user.sessionExpires > Date.now());
+  } catch {
+    return false;
+  }
 };
 const findSessionUser = (req, users) => {
   const token = readCookie(req, SESSION_COOKIE);
@@ -1268,6 +1376,22 @@ const sendEmail = async ({ to, subject, html, text }) => {
     text
   });
 };
+const adminNotificationEmail = String(process.env.ADMIN_NOTIFICATION_EMAIL || OWNER_EMAIL || '').trim().toLowerCase();
+const notifyAdminReview = async ({ subject, title, message, path = '/admin.html' }) => {
+  if (!mailer || !adminNotificationEmail) return false;
+  try {
+    await sendEmail({
+      to: adminNotificationEmail,
+      subject: `[Tim eFootball League] ${subject}`,
+      html: emailLayout(title, message, `${BASE_URL}${path}`, 'Open admin page', '', 'This notification was sent because a new item is waiting in the administrator review queue.'),
+      text: `${title}\n\n${message}\n\nOpen the admin page: ${BASE_URL}${path}`
+    });
+    return true;
+  } catch (error) {
+    console.error(`Admin notification failed for ${subject}:`, error);
+    return false;
+  }
+};
 
 const emailLogoUrl = `${BASE_URL.replace(/\/+$/, '')}/favicon.png`;
 const emailLayout = (title, message, link, actionLabel, firstName = '', linkNote = 'This link expires in 30 minutes. If you did not request this, you can ignore this email.') => `
@@ -1400,12 +1524,61 @@ const adminLoginRateLimit = rateLimit({
   legacyHeaders: false,
   message: { message: 'Too many administrator sign-in attempts. Try again in 15 minutes.' }
 });
+const authTokenRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many authentication attempts. Wait 15 minutes before trying again.' }
+});
+const ALLOWED_NEXT_PATHS = new Set([
+  '/index.html',
+  '/tournaments.html',
+  '/rankings.html',
+  '/play.html',
+  '/matches.html',
+  '/community.html',
+  '/cup.html',
+  '/profile.html',
+  '/records.html',
+  '/match-access.html',
+  '/about.html',
+  '/contact.html',
+  '/privacy.html',
+  '/terms.html'
+]);
+const sanitizeNextPath = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '';
+  if (raw.includes('\\') || /http/i.test(raw) || /%2f|%5c|%25/i.test(raw)) return '';
+  try {
+    const parsed = new URL(raw, 'https://example.invalid');
+    if (parsed.origin !== 'https://example.invalid') return '';
+    const pathname = parsed.pathname === '/' ? '/index.html' : parsed.pathname;
+    if (!ALLOWED_NEXT_PATHS.has(pathname)) return '';
+    return `${pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '';
+  }
+};
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com",
+    "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
+    "media-src 'self' blob: https://res.cloudinary.com",
+    "connect-src 'self' https://accounts.google.com https://api.cloudinary.com https://cdn.jsdelivr.net",
+    "frame-src 'self' https://accounts.google.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'"
+  ].join('; '));
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
 
   const sendJson = res.json.bind(res);
@@ -1476,22 +1649,38 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com",
+    "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
+    "media-src 'self' blob: https://res.cloudinary.com",
+    "connect-src 'self' https://accounts.google.com https://api.cloudinary.com https://cdn.jsdelivr.net",
+    "frame-src 'self' https://accounts.google.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'"
+  ].join('; '));
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   }
   next();
 });
 app.get('/', (req, res) => {
-	const signedInUser = findSessionUser(req, readUsers());
-	res.redirect(302, signedInUser ? '/index.html' : '/login.html');
+	res.redirect(302, hasValidSession(req) ? '/index.html' : '/login.html');
 });
-app.get(['/login.html', '/auth.html', '/reset-password.html'], (req, res) => {
+app.get(['/login.html', '/auth.html'], (req, res) => {
+  res.sendFile(path.join(ROOT, 'login.html'));
+});
+app.get('/reset-password.html', (req, res) => {
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.sendFile(path.join(ROOT, 'login.html'));
 });
 app.get(['/register.html', '/signup.html'], (req, res) => {
   res.sendFile(path.join(ROOT, 'signup.html'));
 });
 app.get('/verify-email.html', (req, res) => {
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.sendFile(path.join(ROOT, 'login.html'));
 });
 app.get(['/admin', '/admin.html'], (req, res, next) => {
@@ -1505,20 +1694,20 @@ app.use((req, res, next) => {
   const publicHtml = new Set([
     '/index.html', '/tournaments.html', '/rankings.html', '/play.html',
     '/matches.html', '/community.html', '/cup.html', '/login.html', '/signup.html',
-    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html'
+    '/profile.html', '/about.html', '/contact.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html'
   ]);
   const publicAssets = new Set([
     '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css', '/cinematic.css', '/cinematic.js', '/match-access.js',
-    '/sw.js', '/favicon.png', '/kicki.svg', '/manifest.webmanifest'
+    '/sw.js', '/favicon.png', '/kicki.svg', '/manifest.webmanifest', '/robots.txt', '/sitemap.xml'
   ]);
   const publicFile = publicHtml.has(normalized) ||
     publicAssets.has(normalized) ||
     /^\/images\/[\w./-]+\.(?:png|jpg|jpeg|webp|svg|ico)$/.test(normalized);
   if (!['GET', 'HEAD'].includes(req.method)) return next();
-  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html']);
-  if (publicHtml.has(normalized) && !authLandingPages.has(normalized) && !findSessionUser(req, readUsers())) {
-    const requestedPath = req.originalUrl.length <= 2048 ? req.originalUrl : '/index.html';
-    return res.redirect(302, `/login.html?next=${encodeURIComponent(requestedPath)}`);
+  const authLandingPages = new Set(['/login.html', '/signup.html', '/about.html', '/contact.html', '/privacy.html', '/terms.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html']);
+  if (publicHtml.has(normalized) && !authLandingPages.has(normalized) && !hasValidSession(req)) {
+    const safeNext = sanitizeNextPath(req.originalUrl);
+    return res.redirect(302, safeNext ? `/login.html?next=${encodeURIComponent(safeNext)}` : '/login.html');
   }
   if (publicFile) return next();
   if (normalized.startsWith('/api/')) return next();
@@ -1600,8 +1789,9 @@ app.post('/api/auth/register', signupRateLimit, async (req, res) => {
     };
     try {
       insertUser.run(userParameters(normalizedEmail, user));
+      invalidateUsersCache();
     } catch (error) {
-      if (error.code?.startsWith('SQLITE_CONSTRAINT')) {
+      if (isConstraintViolation(error)) {
         return res.status(409).json({ message: 'An account already exists for that email.' });
       }
       throw error;
@@ -1673,7 +1863,7 @@ app.post('/api/auth/login', loginRateLimit, async (req, res) => {
     const users = readUsers();
     users[email] = user;
     writeUsers(users);
-    res.json({ ok: true, ...publicProfile(user) });
+    res.json({ ok: true, redirectTo: sanitizeNextPath(req.body?.next) || '/index.html', ...publicProfile(user) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Sign-in failed.' });
@@ -1836,7 +2026,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/verify-email', (req, res) => {
+app.post('/api/auth/verify-email', authTokenRateLimit, (req, res) => {
   const token = String(req.query.token || req.body?.token || '').trim();
   if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ message: 'This confirmation link is invalid or expired.' });
   const users = readUsers();
@@ -1900,7 +2090,7 @@ app.post('/api/auth/password-reset', passwordResetRateLimit, async (req, res) =>
   res.json(genericResponse);
 });
 
-app.post('/api/auth/password-reset/complete', async (req, res) => {
+app.post('/api/auth/password-reset/complete', authTokenRateLimit, async (req, res) => {
   const token = String(req.body.token || req.query.token || '').trim();
   const password = String(req.body.password || '');
   if (password.length < 8) return res.status(400).json({ message: 'Password must contain at least 8 characters.' });
@@ -1921,7 +2111,7 @@ app.post('/api/auth/password-reset/complete', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/google', async (req, res) => {
+app.post('/api/auth/google', authTokenRateLimit, async (req, res) => {
   try {
     const idToken = String(req.body.token || '').trim();
     if (!googleClient || !idToken) return res.status(503).json({ message: 'Verified Google sign-in is not configured.' });
@@ -1971,7 +2161,7 @@ app.post('/api/auth/google', async (req, res) => {
     setSessionCookie(req, res, users[email], true);
     writeUsers(users);
 
-    res.json({ ok: true, ...publicProfile(users[email]) });
+    res.json({ ok: true, redirectTo: sanitizeNextPath(req.body?.next) || '/index.html', ...publicProfile(users[email]) });
   } catch (error) {
     console.error('Google auth error:', error);
     res.status(401).json({ message: 'Google sign-in failed. Please try again.' });
@@ -2439,6 +2629,14 @@ app.post('/api/matches/:id/chat', matchChatRateLimit, (req, res) => {
   const id = crypto.randomUUID();
   insertMatchChatMessage.run({ id, matchId: match.id, senderEmail: email, message, createdAt });
   trimMatchChatMessages.run(match.id, match.id);
+  const recipientEmail = email === match.challengerEmail ? match.opponentEmail : match.challengerEmail;
+  createUserNotification(recipientEmail, {
+    kind: 'message',
+    title: `Match message from ${users[email].gamerTag || 'Player'}`,
+    body: message.slice(0, 140),
+    link: 'matches.html',
+    senderName: users[email].gamerTag || 'Player'
+  });
   res.status(201).json({
     ok: true,
     message: {
@@ -2504,7 +2702,7 @@ app.post('/api/matches/:id/community-clips', communityClipRateLimit, authorizeAp
     `).run(id, match.id, user.email, mediaUrl, contentType, now);
   } catch (error) {
     removeCommunityMedia(fileName);
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You already shared a clip for this match.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'You already shared a clip for this match.' });
     console.error('Community match clip could not be saved:', error);
     return res.status(500).json({ message: 'The match clip could not be saved. Try again later.' });
   }
@@ -2532,7 +2730,7 @@ app.post('/api/matches/:id/community-clips/link', communityClipRateLimit, author
       VALUES (?, ?, ?, NULL, NULL, ?, ?)
     `).run(id, match.id, user.email, externalUrl, new Date().toISOString());
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You can share one clip per approved match.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'You can share one clip per approved match.' });
     console.error('Community match clip link could not be saved:', error);
     return res.status(500).json({ message: 'The match clip link could not be saved. Try again later.' });
   }
@@ -2631,6 +2829,13 @@ app.post('/api/matches', async (req, res) => {
   };
   matches[id] = match;
   writeMatches(matches);
+  createUserNotification(opponent.email, {
+    kind: 'match',
+    title: `Match invitation from ${challenger.gamerTag}`,
+    body: `${challenger.gamerTag} challenged you to a ${ranked ? 'ranked' : 'friendly'} match (${formatMatchTime(scheduledTime, timeZone)}).`,
+    link: 'matches.html',
+    senderName: challenger.gamerTag
+  });
   const participantEmails = [
     {
       role: 'challenger',
@@ -2669,6 +2874,13 @@ app.post('/api/matches', async (req, res) => {
   }
   matches[id] = match;
   writeMatches(matches);
+  createUserNotification(opponent.email, {
+    kind: 'match',
+    title: `Match invitation from ${challenger.gamerTag}`,
+    body: `${challenger.gamerTag} challenged you to a ${ranked ? 'ranked' : 'friendly'} match (${formatMatchTime(scheduledTime, timeZone)}).`,
+    link: 'matches.html',
+    senderName: challenger.gamerTag
+  });
   res.status(201).json({
     ok: true,
     match: publicMatch(match, challenger.email, users, true),
@@ -3046,7 +3258,7 @@ app.post('/api/matches/:id/report-player', playerReportRateLimit, (req, res) => 
       createdAt: new Date().toISOString()
     });
   } catch (error) {
-    if (error.code?.startsWith('SQLITE_CONSTRAINT')) {
+    if (isConstraintViolation(error)) {
       return res.status(409).json({ message: 'You have already submitted a report for this match.' });
     }
     throw error;
@@ -3127,7 +3339,8 @@ app.get('/api/admin/matches/:id/evidence/:playerId', (req, res) => {
   if (/^https?:\/\//i.test(report.evidence.file)) return res.redirect(302, report.evidence.file);
   const file = path.join(EVIDENCE_DIR, path.basename(report.evidence.file));
   if (!fs.existsSync(file)) return res.status(404).json({ message: 'The evidence file is unavailable.' });
-  res.setHeader('Content-Type', report.evidence.contentType);
+  res.setHeader('Content-Type', /^image\/(png|jpeg|webp|gif)$/i.test(String(report.evidence.contentType || '')) ? report.evidence.contentType : 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
   res.sendFile(file);
 });
@@ -3170,6 +3383,20 @@ app.post('/api/admin/matches/:id/decision', async (req, res) => {
       }
     }));
     writeMatches(matches);
+    createUserNotification(match.challengerEmail, {
+      kind: 'match',
+      title: 'Match result needs resubmission',
+      body: reason,
+      link: 'matches.html',
+      senderName: 'League Admin'
+    });
+    createUserNotification(match.opponentEmail, {
+      kind: 'match',
+      title: 'Match result needs resubmission',
+      body: reason,
+      link: 'matches.html',
+      senderName: 'League Admin'
+    });
     return res.json({ ok: true, status: match.status, emailsSent: notifications.every(Boolean) });
   }
   const challengerScore = Number(req.body.challengerScore);
@@ -3528,6 +3755,7 @@ app.put('/api/admin/users/:id', requireAdmin, (req, res) => {
     user.email = newEmail;
     delete users[originalEmail];
     deleteUser.run(originalEmail);
+    invalidateUsersCache();
     users[newEmail] = user;
   }
 
@@ -3547,6 +3775,7 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
   const deletedTag = user.gamerTag || 'Player';
   delete users[email];
   deleteUser.run(email);
+  invalidateUsersCache();
   res.json({ ok: true, message: `Player ${deletedTag} deleted successfully.` });
 });
 
@@ -3875,7 +4104,7 @@ app.post('/api/member-tournaments/:id/join', (req, res) => {
   try {
     database.prepare('INSERT INTO member_tournament_entries (tournament_id, user_email, player_name, joined_at) VALUES (?, ?, ?, ?)').run(tournament.id, user.email, playerName, new Date().toISOString());
   } catch (error) {
-    if (String(error.code || '').startsWith('SQLITE_CONSTRAINT')) return res.status(409).json({ message: 'You have already joined this tournament.' });
+    if (isConstraintViolation(error)) return res.status(409).json({ message: 'You have already joined this tournament.' });
     throw error;
   }
   res.status(201).json({ ok: true, message: 'You joined the tournament. Contact the organizer using the meetup details.' });
@@ -4003,6 +4232,58 @@ app.get('/api/site/clans', (req, res) => {
   })).map(({ authorEmail, ...status }) => status) });
 });
 
+app.get('/api/me/notifications', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to view your notifications.' });
+  const notifications = database.prepare(`
+    SELECT id, kind, title, body, link, sender_name AS senderName, is_read AS isRead, created_at AS createdAt
+    FROM user_notifications
+    WHERE user_email = ?
+    ORDER BY created_at DESC
+    LIMIT 40
+  `).all(user.email.toLowerCase()).map((item) => ({
+    ...item,
+    isRead: Boolean(Number(item.isRead))
+  }));
+  const unreadCount = notifications.filter((item) => !item.isRead).length;
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ ok: true, notifications, unreadCount });
+});
+
+app.post('/api/me/notifications/read', (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user) return res.status(401).json({ message: 'Sign in to update notifications.' });
+  const email = user.email.toLowerCase();
+  const id = String(req.body?.id || '').trim();
+  if (id) {
+    database.prepare('UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_email = ?').run(id, email);
+  } else {
+    database.prepare('UPDATE user_notifications SET is_read = 1 WHERE user_email = ?').run(email);
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/notifications', requireAdmin, (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 140);
+  const body = String(req.body?.body || '').trim().slice(0, 600);
+  const link = String(req.body?.link || '').trim().slice(0, 300);
+  const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!title || !body) return res.status(400).json({ message: 'Enter both a title and message.' });
+  if (targetEmail) {
+    createUserNotification(targetEmail, { kind: 'admin', title, body, link, senderName: 'League Admin' });
+    return res.status(201).json({ ok: true, delivered: 1, message: 'Message sent to player.' });
+  }
+  const users = readUsers();
+  let delivered = 0;
+  for (const user of Object.values(users)) {
+    if (user.verified && !isDemoAccount(user)) {
+      createUserNotification(user.email, { kind: 'admin', title, body, link, senderName: 'League Admin' });
+      delivered += 1;
+    }
+  }
+  res.status(201).json({ ok: true, delivered, message: `Message delivered to ${delivered} player(s).` });
+});
+
 app.get('/api/me/clans', (req, res) => {
   const user = authenticatedUser(req);
   if (!user) return res.status(401).json({ message: 'Sign in to view your clans.' });
@@ -4030,9 +4311,16 @@ app.post('/api/clans', (req, res) => {
     });
     createClan();
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'That clan tag is already in use. Choose another.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'That clan tag is already in use. Choose another.' });
     throw error;
   }
+  createUserNotification(user.email, {
+    kind: 'clan',
+    title: `Clan "${name}" submitted`,
+    body: `Your clan [${tag}] was sent to administrators for review.`,
+    link: 'community.html#clans',
+    senderName: 'League System'
+  });
   res.status(201).json({ ok: true, id, reviewStatus: 'pending', message: 'Your clan was sent to administrators for review.' });
 });
 
@@ -4044,7 +4332,7 @@ app.post('/api/clans/:id/join', (req, res) => {
   try {
     database.prepare('INSERT INTO clan_members (clan_id, user_email, member_role, joined_at) VALUES (?, ?, ?, ?)').run(clan.id, user.email, 'member', new Date().toISOString());
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You are already in this clan.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'You are already in this clan.' });
     throw error;
   }
   res.status(201).json({ ok: true, message: 'You joined the clan.' });
@@ -4094,7 +4382,7 @@ app.get('/api/admin/clans', requireAdmin, (req, res) => {
 });
 
 app.patch('/api/admin/clans/:id', requireAdmin, (req, res) => {
-  const clan = database.prepare('SELECT id FROM clans WHERE id = ?').get(req.params.id);
+  const clan = database.prepare('SELECT id, owner_email AS ownerEmail FROM clans WHERE id = ?').get(req.params.id);
   if (!clan) return res.status(404).json({ message: 'Clan not found.' });
   const name = String(req.body?.name || '').trim().slice(0, 40);
   const tag = String(req.body?.tag || '').trim().toUpperCase().slice(0, 8);
@@ -4107,9 +4395,16 @@ app.patch('/api/admin/clans/:id', requireAdmin, (req, res) => {
   try {
     database.prepare('UPDATE clans SET name = ?, tag = ?, about = ?, platform = ?, review_status = ?, admin_note = ? WHERE id = ?').run(name, tag, about, platform, reviewStatus, adminNote, clan.id);
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'That clan tag is already in use.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'That clan tag is already in use.' });
     throw error;
   }
+  createUserNotification(clan.ownerEmail, {
+    kind: 'clan',
+    title: `Clan "${name}" [${tag}] ${reviewStatus}`,
+    body: adminNote || `Your clan status was updated to ${reviewStatus}.`,
+    link: 'community.html#clans',
+    senderName: 'League Admin'
+  });
   res.json({ ok: true, message: 'Clan settings and approval status updated.' });
 });
 
@@ -4572,7 +4867,7 @@ app.post('/api/community/posts/:id/report', communityReportRateLimit, (req, res)
       VALUES (?, ?, ?, ?, ?)
     `).run(crypto.randomUUID(), post.id, user.email, reason, new Date().toISOString());
   } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ message: 'You have already reported this post.' });
+    if (isUniqueViolation(error)) return res.status(409).json({ message: 'You have already reported this post.' });
     console.error('Community post report could not be saved:', error);
     return res.status(500).json({ message: 'Your report could not be saved. Try again later.' });
   }

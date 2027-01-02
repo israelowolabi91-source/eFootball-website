@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tim-league-shell-v65';
+const CACHE_NAME = 'tim-league-shell-v66';
 const APP_SHELL = [
   './offline.html',
   './match-access.html',
@@ -7,12 +7,12 @@ const APP_SHELL = [
   './signup.html',
   './privacy.html',
   './terms.html',
-  './style.css?v=64',
+  './style.css?v=65',
   './cinematic.css?v=1',
   './community.css?v=4',
   './member-experience.css?v=8',
   './site-config.js',
-  './script.js?v=64',
+  './script.js?v=65',
   './cinematic.js?v=1',
   './community.js?v=5',
   './kicki.svg',
@@ -66,15 +66,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && url.origin === self.location.origin && event.request.mode !== 'navigate') {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
+  if (url.origin === self.location.origin) {
+    // Stale-while-revalidate for local static assets (CSS, JS, images, manifest)
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        const networkPromise = fetch(event.request).then((response) => {
+          if (response.ok) {
+            cache.put(event.request, response.clone());
+          }
+          return response;
+        }).catch(() => cached);
+        return cached || networkPromise;
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });

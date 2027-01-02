@@ -189,6 +189,148 @@ const syncAccountNavigation = async () => {
 
 			signInLink.append(avatarFrame, tagSpan);
 		}
+
+		const headerActions = document.querySelector('#header-actions, .header-actions');
+		if (headerActions && !document.querySelector('#header-notifications-wrap')) {
+			const wrap = document.createElement('div');
+			wrap.className = 'header-notification-wrap';
+			wrap.id = 'header-notifications-wrap';
+
+			const bellBtn = document.createElement('button');
+			bellBtn.type = 'button';
+			bellBtn.className = 'header-notification-button';
+			bellBtn.id = 'header-notifications-toggle';
+			bellBtn.setAttribute('aria-expanded', 'false');
+			bellBtn.setAttribute('aria-controls', 'header-notifications-panel');
+			bellBtn.setAttribute('aria-label', 'Account notifications');
+			bellBtn.innerHTML = '<span aria-hidden="true">&#128276;</span>';
+
+			const badge = document.createElement('span');
+			badge.className = 'header-notification-badge';
+			badge.id = 'header-notifications-badge';
+			badge.hidden = true;
+			bellBtn.append(badge);
+
+			const panel = document.createElement('div');
+			panel.className = 'header-notifications-panel';
+			panel.id = 'header-notifications-panel';
+			panel.hidden = true;
+			panel.setAttribute('role', 'region');
+			panel.setAttribute('aria-label', 'Account messages and notifications');
+
+			const panelHead = document.createElement('div');
+			panelHead.className = 'header-notifications-head';
+			const panelTitle = document.createElement('strong');
+			panelTitle.textContent = 'Messages & alerts';
+			const markAllBtn = document.createElement('button');
+			markAllBtn.type = 'button';
+			markAllBtn.className = 'header-notifications-mark-all';
+			markAllBtn.textContent = 'Mark all read';
+			panelHead.append(panelTitle, markAllBtn);
+
+			const listEl = document.createElement('div');
+			listEl.className = 'header-notifications-list';
+			listEl.innerHTML = '<p class="header-notifications-empty">Loading messages…</p>';
+
+			panel.append(panelHead, listEl);
+			wrap.append(bellBtn, panel);
+			headerActions.prepend(wrap);
+
+			const renderNotifications = (items = [], unreadCount = 0) => {
+				if (unreadCount > 0) {
+					badge.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+					badge.hidden = false;
+				} else {
+					badge.hidden = true;
+				}
+				listEl.replaceChildren();
+				if (!items.length) {
+					const empty = document.createElement('p');
+					empty.className = 'header-notifications-empty';
+					empty.textContent = 'No messages or alerts yet.';
+					listEl.append(empty);
+					return;
+				}
+				items.forEach((item) => {
+					const row = document.createElement(item.link ? 'a' : 'button');
+					if (item.link) row.href = item.link;
+					else row.type = 'button';
+					row.className = `header-notification-item${item.isRead ? '' : ' is-unread'}`;
+
+					const top = document.createElement('div');
+					top.className = 'header-notification-item-top';
+					const sender = document.createElement('span');
+					sender.className = 'header-notification-sender';
+					sender.textContent = item.senderName || 'League System';
+					const time = document.createElement('time');
+					time.textContent = item.createdAt ? new Date(item.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+					top.append(sender, time);
+
+					const title = document.createElement('strong');
+					title.textContent = item.title || 'Notification';
+					const body = document.createElement('small');
+					body.textContent = item.body || '';
+
+					row.append(top, title);
+					if (item.body) row.append(body);
+
+					row.addEventListener('click', () => {
+						if (!item.isRead) {
+							fetch('/api/me/notifications/read', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								credentials: 'same-origin',
+								body: JSON.stringify({ id: item.id })
+							}).catch(() => {});
+							row.classList.remove('is-unread');
+						}
+					});
+					listEl.append(row);
+				});
+			};
+
+			const loadAccountNotifications = async () => {
+				try {
+					const response = await fetch('/api/me/notifications', { credentials: 'same-origin', cache: 'no-store' });
+					if (!response.ok) return;
+					const data = await response.json();
+					renderNotifications(data.notifications || [], Number(data.unreadCount || 0));
+				} catch {
+					// Ignore transient network errors during background refresh.
+				}
+			};
+
+			const setPanelOpen = (open) => {
+				panel.hidden = !open;
+				bellBtn.setAttribute('aria-expanded', String(open));
+				if (open) loadAccountNotifications();
+			};
+
+			bellBtn.addEventListener('click', () => setPanelOpen(panel.hidden));
+			markAllBtn.addEventListener('click', async () => {
+				await fetch('/api/me/notifications/read', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					credentials: 'same-origin',
+					body: JSON.stringify({ all: true })
+				}).catch(() => {});
+				await loadAccountNotifications();
+			});
+			document.addEventListener('click', (event) => {
+				if (!panel.hidden && !wrap.contains(event.target)) setPanelOpen(false);
+			});
+			document.addEventListener('keydown', (event) => {
+				if (event.key === 'Escape' && !panel.hidden) {
+					setPanelOpen(false);
+					bellBtn.focus();
+				}
+			});
+
+			loadAccountNotifications();
+			window.setInterval(() => {
+				if (document.visibilityState === 'visible') loadAccountNotifications();
+			}, 45000);
+		}
 	} else {
 		const next = encodeURIComponent(returnPath || 'index.html');
 		createAuthItem('Sign in', `login.html?next=${next}`);
