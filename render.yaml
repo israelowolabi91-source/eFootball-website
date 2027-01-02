@@ -11,7 +11,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: BASE_URL
-        sync: false
+        value: https://efootball-website.onrender.com
       - key: OWNER_EMAIL
         sync: false
       - key: OWNER_REVIEW_TOKEN

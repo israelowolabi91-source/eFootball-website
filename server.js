@@ -23,10 +23,22 @@ const configuredBaseUrl = String(process.env.BASE_URL || `http://localhost:${POR
 let parsedBaseUrl;
 try { parsedBaseUrl = new URL(configuredBaseUrl); }
 catch { throw new Error('BASE_URL must be a valid absolute URL for public site and email links.'); }
-if (process.env.NODE_ENV === 'production' && parsedBaseUrl.protocol !== 'https:') {
+const localBaseHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+if (process.env.NODE_ENV === 'production' && parsedBaseUrl.protocol !== 'https:' && !localBaseHosts.has(parsedBaseUrl.hostname)) {
   throw new Error('BASE_URL must use HTTPS in production so email and match links use a trusted secure origin.');
 }
 const BASE_URL = parsedBaseUrl.origin;
+const requestBaseUrl = (req) => {
+  // A local BASE_URL is useful during development, but it must not be placed
+  // in links sent to a real inbox. On the deployed host, use the forwarded
+  // public host so verification and reset links open the running website.
+  if (!localBaseHosts.has(parsedBaseUrl.hostname)) return BASE_URL;
+  const forwardedHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+  if (!forwardedHost || !/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(forwardedHost)) return BASE_URL;
+  const forwardedProtocol = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim().toLowerCase();
+  const protocol = forwardedProtocol === 'https' ? 'https' : 'http';
+  return `${protocol}://${forwardedHost}`;
+};
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const USERS_FILE = process.env.USERS_FILE || path.join(DATA_DIR, 'users.json');
@@ -1339,7 +1351,9 @@ const brevoMailer = process.env.BREVO_API_KEY
     }
   : null;
 const smtpUser = String(process.env.SMTP_USER || '').trim();
-const smtpPass = String(process.env.SMTP_PASS || '');
+// Google displays app passwords with spaces; SMTP expects the 16 characters
+// without spaces. Removing whitespace also prevents an easy-to-miss auth error.
+const smtpPass = String(process.env.SMTP_PASS || '').replace(/\s+/g, '');
 const smtpHost = String(process.env.SMTP_HOST || (smtpUser.toLowerCase().endsWith('@gmail.com') ? 'smtp.gmail.com' : '')).trim();
 const smtpPort = Number(process.env.SMTP_PORT || 465);
 const smtpSecure = process.env.SMTP_SECURE
@@ -1794,7 +1808,7 @@ app.post('/api/auth/register', signupRateLimit, async (req, res) => {
       throw error;
     }
 
-    const verificationUrl = `${BASE_URL}/verify-email.html?token=${token}`;
+    const verificationUrl = `${requestBaseUrl(req)}/verify-email.html?token=${token}`;
     try {
       await sendEmail({
         to: normalizedEmail,
@@ -2056,11 +2070,11 @@ app.post('/api/auth/resend-verification', verificationResendRateLimit, async (re
     await sendEmail({
       to: email,
       subject: 'Verify your Tim eFootball League account',
-      html: emailLayout('Verify your email', 'Use this new link to finish setting up your league account.', `${BASE_URL}/verify-email.html?token=${token}`, 'Verify my email', user.firstName, 'This verification link expires in 24 hours.')
+        html: emailLayout('Verify your email', 'Use this new link to finish setting up your league account.', `${requestBaseUrl(req)}/verify-email.html?token=${token}`, 'Verify my email', user.firstName, 'This verification link expires in 24 hours.')
     });
   } catch (error) {
     console.error('Verification email delivery failed:', error);
-    return res.json({ ok: true });
+    return res.status(503).json({ message: 'We could not send the verification email right now. Please try again in a few minutes.' });
   }
   writeUsers(users);
   res.json({ ok: true });
@@ -2081,11 +2095,13 @@ app.post('/api/auth/password-reset', passwordResetRateLimit, async (req, res) =>
     await sendEmail({
       to: email,
       subject: 'Reset your Tim eFootball League password',
-      html: emailLayout('Reset your password', 'Use this secure link to choose a new league password.', `${BASE_URL}/reset-password.html?token=${token}`, 'Reset password', user.firstName)
+        html: emailLayout('Reset your password', 'Use this secure link to choose a new league password.', `${requestBaseUrl(req)}/reset-password.html?token=${token}`, 'Reset password', user.firstName)
     });
   } catch (error) {
     console.error('Password reset email delivery failed:', error);
-    return res.json(genericResponse);
+    // Keep unknown-email responses generic, but tell a real account owner when
+    // the configured mail provider is unavailable so they can retry later.
+    return res.status(503).json({ message: 'We could not send the reset email right now. Please try again in a few minutes.' });
   }
   writeUsers(users);
   res.json(genericResponse);
