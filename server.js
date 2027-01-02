@@ -382,7 +382,7 @@ const getSiteContent = (key, fallback = null) => {
 const setSiteContent = (key, value) => {
   upsertSiteContent.run(key, JSON.stringify(value), new Date().toISOString());
 };
-const selectUsers = database.prepare('SELECT email, profile_json FROM users');
+const selectUsers = database.prepare('SELECT email, password_hash, profile_json FROM users');
 const selectSessionUser = database.prepare('SELECT profile_json FROM users WHERE session_token_hash = ? LIMIT 1');
 const selectPlayerReport = database.prepare('SELECT 1 FROM player_reports WHERE match_id = ? AND reporter_email = ?');
 const selectMatchChatMessages = database.prepare(`
@@ -639,11 +639,19 @@ const readUsers = () => {
   if (cachedUsers && Date.now() - cachedUsersAt < DATA_CACHE_TTL_MS) {
     return structuredClone(cachedUsers);
   }
-  const users = Object.fromEntries(selectUsers.all().map(({ email, profile_json }) => [email, JSON.parse(profile_json)]));
-  const usersByEmail = new Map(Object.entries(users).map(([email, user]) => [
-    String(user.email || email).trim().toLowerCase(),
-    user
-  ]));
+  const users = Object.fromEntries(selectUsers.all().map(({ email, password_hash, profile_json }) => {
+    const user = JSON.parse(profile_json);
+    // Keep authentication working for profiles created before password_hash
+    // was mirrored into profile_json.
+    if (!user.passwordHash && password_hash) user.passwordHash = password_hash;
+    return [email, user];
+  }));
+  const usersByEmail = new Map(Object.entries(users).map(([email, user]) => {
+    const normalizedEmail = String(user.email || email).trim().toLowerCase();
+    user.email = normalizedEmail;
+    return [normalizedEmail, user];
+  }));
+  const normalizedUsers = Object.fromEntries(usersByEmail);
   const records = new Map([...usersByEmail.keys()].map((email) => [email, { wins: 0, draws: 0, losses: 0, rankedMatches: 0 }]));
   const matches = readStoredMatches();
 
@@ -681,10 +689,10 @@ const readUsers = () => {
       }
     }
   }
-  if (changed) saveUsers(users);
-  cachedUsers = users;
+  if (changed) saveUsers(normalizedUsers);
+  cachedUsers = normalizedUsers;
   cachedUsersAt = Date.now();
-  return structuredClone(users);
+  return structuredClone(normalizedUsers);
 };
 const writeUsers = (users) => {
   saveUsers(users);
@@ -1827,7 +1835,8 @@ app.post('/api/auth/login', loginRateLimit, async (req, res) => {
     }
     if (attempt?.lockedUntil && attempt.lockedUntil <= Date.now()) loginFailures.delete(accountKey);
     if (password.length > 256) return res.status(401).json({ message: 'Email or password is incorrect.' });
-    const user = readUsers()[email];
+    const users = readUsers();
+    const user = users[email] || Object.values(users).find((candidate) => String(candidate.email || '').trim().toLowerCase() === email);
 
     if (!user || isDemoAccount(user) || !user.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
       const failures = (loginFailures.get(accountKey)?.failures || 0) + 1;
@@ -1852,9 +1861,9 @@ app.post('/api/auth/login', loginRateLimit, async (req, res) => {
     if (!/^\$2[aby]\$/.test(user.passwordHash)) user.passwordHash = await hashPassword(password);
     ensureMatchProfile(user);
     setSessionCookie(req, res, user);
-    const users = readUsers();
-    users[email] = user;
-    writeUsers(users);
+    const currentUsers = readUsers();
+    currentUsers[email] = user;
+    writeUsers(currentUsers);
     res.json({ ok: true, redirectTo: sanitizeNextPath(req.body?.next) || '/index.html', ...publicProfile(user) });
   } catch (error) {
     console.error(error);
