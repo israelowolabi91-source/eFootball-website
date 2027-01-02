@@ -83,6 +83,14 @@ const clanStatusSelect = document.querySelector('#community-status-clan');
 const clanStatusInput = document.querySelector('#community-status-message');
 const clanStatusFeedback = document.querySelector('#community-status-feedback');
 const clanStatusFeed = document.querySelector('#community-status-feed');
+const playerStatusRail = document.querySelector('#player-status-rail');
+const playerStatusOpen = document.querySelector('#player-status-open');
+const playerStatusForm = document.querySelector('#player-status-form');
+const playerStatusClose = document.querySelector('#player-status-close');
+const playerStatusCaption = document.querySelector('#player-status-caption');
+const playerStatusMedia = document.querySelector('#player-status-media');
+const playerStatusFeedback = document.querySelector('#player-status-feedback');
+const playerStatusSignin = document.querySelector('#player-status-signin');
 let currentCommunityUser = null;
 let renderedChatIds = '';
 let postImagePreviewUrl = null;
@@ -797,14 +805,90 @@ const setCommunitySession = async () => {
 	postSignIn.hidden = signedIn;
 	clanForm.hidden = !signedIn;
 	clanSignIn.hidden = signedIn;
+	playerStatusOpen.hidden = !signedIn;
+	playerStatusSignin.hidden = signedIn;
 	communityReportQueue.hidden = !currentCommunityUser?.isAdmin;
 	chatForm.hidden = !signedIn;
 	chatSignIn.hidden = signedIn;
 	await Promise.all([
 		loadApprovedMatches(),
+		loadPlayerStatuses(),
 		currentCommunityUser?.isAdmin ? loadCommunityReports() : Promise.resolve()
 	]);
 };
+
+const openStatusViewer = (player) => {
+	const status = player.status;
+	if (!status) return;
+	const modal = communityNode('div', 'player-status-viewer');
+	modal.tabIndex = -1;
+	const panel = communityNode('div', 'player-status-viewer-panel');
+	const close = communityNode('button', 'player-status-viewer-close', 'Close');
+	close.type = 'button';
+	const heading = communityNode('div', 'player-status-viewer-heading');
+	heading.append(communityNode('strong', '', player.gamerTag), communityNode('time', '', communityDate(status.createdAt)));
+	panel.append(close, heading);
+	if (status.mediaUrl && status.mediaType?.startsWith('video/')) {
+		const video = document.createElement('video'); video.src = status.mediaUrl; video.controls = true; video.autoplay = true; video.playsInline = true; panel.append(video);
+	} else if (status.mediaUrl) {
+		const image = document.createElement('img'); image.src = status.mediaUrl; image.alt = `${player.gamerTag} status`; panel.append(image);
+	}
+	if (status.caption) panel.append(communityNode('p', 'player-status-viewer-caption', status.caption));
+	modal.append(panel);
+	const closeViewer = () => modal.remove();
+	close.addEventListener('click', closeViewer); modal.addEventListener('click', (event) => { if (event.target === modal) closeViewer(); });
+	document.body.append(modal); modal.focus();
+};
+
+const loadPlayerStatuses = async () => {
+	if (!playerStatusRail) return;
+	try {
+		const result = await communityRequest('/api/statuses');
+		playerStatusRail.replaceChildren();
+		if (!result.players?.length) {
+			playerStatusRail.append(communityNode('p', 'community-empty-state', 'Verified players will appear here after they join the league.'));
+			return;
+		}
+		result.players.forEach((player) => {
+			const item = communityNode('article', `player-status-item${player.hasStatus ? ' has-status' : ''}`);
+			item.dataset.playerId = player.id;
+			const button = communityNode('button', 'player-status-avatar'); button.type = 'button'; button.title = player.hasStatus ? `View ${player.gamerTag}'s status` : player.gamerTag;
+			if (player.avatarUrl) { const image = document.createElement('img'); image.src = player.avatarUrl; image.alt = ''; button.append(image); }
+			else button.append(communityNode('span', '', (player.gamerTag || '?').slice(0, 1).toUpperCase()));
+			button.addEventListener('click', () => openStatusViewer(player));
+			item.append(button, communityNode('strong', 'player-status-name', player.gamerTag));
+			if (result.signedIn && player.id !== result.viewerId) {
+				const follow = communityNode('button', 'player-status-follow', player.isFollowing ? 'Following' : 'Follow'); follow.type = 'button'; follow.dataset.followPlayer = player.id; follow.classList.toggle('is-following', player.isFollowing); item.append(follow);
+			}
+			playerStatusRail.append(item);
+		});
+	} catch (error) { playerStatusRail.replaceChildren(communityNode('p', 'community-empty-state', `Player statuses could not load: ${error.message}`)); }
+};
+
+playerStatusRail?.addEventListener('click', async (event) => {
+	const button = event.target.closest('[data-follow-player]');
+	if (!button) return;
+	button.disabled = true;
+	try { const result = await communityRequest(`/api/players/${encodeURIComponent(button.dataset.followPlayer)}/follow`, { method: 'POST' }); button.textContent = result.following ? 'Following' : 'Follow'; button.classList.toggle('is-following', result.following); }
+	catch (error) { communityToast(error.message, true); }
+	finally { button.disabled = false; }
+});
+
+playerStatusOpen?.addEventListener('click', () => { playerStatusForm.hidden = false; playerStatusOpen.hidden = true; playerStatusCaption.focus(); });
+playerStatusClose?.addEventListener('click', () => { playerStatusForm.hidden = true; playerStatusOpen.hidden = false; });
+playerStatusForm?.addEventListener('submit', async (event) => {
+	event.preventDefault();
+	const file = playerStatusMedia.files?.[0];
+	if (file && file.size > 8 * 1024 * 1024) return communityStatus(playerStatusFeedback, 'Status media must be 8 MB or smaller.', true);
+	const submit = playerStatusForm.querySelector('button[type="submit"]'); submit.disabled = true;
+	try {
+		let mediaDataUrl = null;
+		if (file) mediaDataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error('The selected media could not be read.')); reader.readAsDataURL(file); });
+		const result = await communityRequest('/api/statuses', { method: 'POST', body: JSON.stringify({ caption: playerStatusCaption.value.trim(), mediaDataUrl }) });
+		communityStatus(playerStatusFeedback, result.message); playerStatusForm.reset(); playerStatusForm.hidden = true; playerStatusOpen.hidden = false; await loadPlayerStatuses();
+	} catch (error) { communityStatus(playerStatusFeedback, error.message, true); }
+	finally { submit.disabled = false; }
+});
 
 const loadCommunityClans = async () => {
 	try {

@@ -3,6 +3,39 @@
 	margin: 0 auto;
 }
 
+.player-status-panel {
+  margin: 0 0 28px;
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid rgba(153, 185, 215, .16);
+  border-radius: 28px;
+  background: radial-gradient(circle at 10% 0%, rgba(43, 196, 173, .13), transparent 34%), linear-gradient(135deg, rgba(9, 29, 48, .95), rgba(5, 15, 28, .98));
+  box-shadow: 0 22px 60px rgba(1, 8, 16, .24);
+}
+.player-status-heading, .player-status-composer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.player-status-heading h3 { margin: 4px 0 6px; font-size: clamp(1.3rem, 2vw, 1.8rem); }
+.player-status-heading p:last-child { max-width: 600px; margin: 0; color: #9fb4c6; }
+.player-status-rail { display: flex; gap: 18px; overflow-x: auto; padding: 22px 4px 8px; scrollbar-width: thin; }
+.player-status-item { min-width: 84px; display: grid; justify-items: center; gap: 7px; color: #edf7ff; }
+.player-status-avatar { width: 72px; height: 72px; padding: 3px; border: 2px solid rgba(165, 184, 202, .35); border-radius: 50%; background: #0b1d31; color: #d9f9f0; font-size: 1.35rem; font-weight: 900; cursor: pointer; overflow: hidden; }
+.player-status-item.has-status .player-status-avatar { border-color: #35d7b3; box-shadow: 0 0 0 3px rgba(53, 215, 179, .17), 0 0 24px rgba(53, 215, 179, .18); }
+.player-status-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.player-status-name { max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
+.player-status-follow { border: 0; border-radius: 999px; padding: 5px 9px; background: rgba(255, 255, 255, .08); color: #bcd1df; font-size: .65rem; font-weight: 800; cursor: pointer; }
+.player-status-follow.is-following { background: rgba(53, 215, 179, .16); color: #75f0d2; }
+.player-status-composer { display: grid; gap: 12px; margin-top: 18px; padding: 18px; border: 1px solid rgba(53, 215, 179, .22); border-radius: 20px; background: rgba(3, 14, 25, .72); }
+.player-status-composer textarea { width: 100%; resize: vertical; border: 1px solid rgba(153, 185, 215, .2); border-radius: 14px; padding: 12px; background: rgba(255, 255, 255, .05); color: #eef8ff; }
+.player-status-upload { display: flex; justify-content: space-between; gap: 12px; padding: 13px 15px; border: 1px dashed rgba(53, 215, 179, .45); border-radius: 14px; color: #c9f7ed; cursor: pointer; }
+.player-status-upload span { color: #8498aa; font-size: .78rem; }
+#player-status-media { display: none; }
+.player-status-viewer { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(1, 7, 14, .82); backdrop-filter: blur(14px); }
+.player-status-viewer-panel { position: relative; width: min(520px, 100%); max-height: min(840px, 92vh); overflow: auto; border: 1px solid rgba(255, 255, 255, .14); border-radius: 24px; background: #081a2b; box-shadow: 0 30px 90px rgba(0, 0, 0, .5); }
+.player-status-viewer-panel img, .player-status-viewer-panel video { display: block; width: 100%; max-height: 68vh; object-fit: contain; background: #020910; }
+.player-status-viewer-heading { display: flex; justify-content: space-between; padding: 18px 20px; color: #e9f7ff; }
+.player-status-viewer-heading time { color: #8ca6b8; font-size: .76rem; }
+.player-status-viewer-close { position: absolute; z-index: 2; top: 12px; right: 12px; border: 0; border-radius: 999px; padding: 7px 11px; background: rgba(0, 0, 0, .48); color: #fff; cursor: pointer; }
+.player-status-viewer-caption { padding: 0 20px 20px; color: #c5d7e3; }
+@media (max-width: 640px) { .player-status-heading { flex-direction: column; } .player-status-open { width: 100%; } .player-status-upload { flex-direction: column; } }
+
 .community-hero {
 	display: grid;
 	grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);

@@ -139,6 +139,22 @@ database.exec(`
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS player_follows (
+    follower_email TEXT NOT NULL,
+    following_email TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (follower_email, following_email)
+  );
+  CREATE TABLE IF NOT EXISTS player_statuses (
+    id TEXT PRIMARY KEY,
+    author_email TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    media_url TEXT,
+    media_type TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_player_statuses_expiry ON player_statuses(expires_at DESC);
   CREATE INDEX IF NOT EXISTS idx_clan_statuses_expiry ON clan_statuses(expires_at DESC);
   CREATE TABLE IF NOT EXISTS users (
     email TEXT PRIMARY KEY,
@@ -4103,6 +4119,72 @@ app.get('/api/site/seasons', (req, res) => {
     .sort((a, b) => Number(b.year || 0) - Number(a.year || 0) || String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
   res.setHeader('Cache-Control', 'public, max-age=30');
   res.json({ ok: true, seasons: published });
+});
+
+const statusMediaFromDataUrl = (value) => {
+  if (typeof value !== 'string' || value.length > 12 * 1024 * 1024) throw new Error('Choose an image or video up to 8 MB.');
+  const match = /^data:(image\/(?:png|jpeg|webp|gif)|video\/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)$/i.exec(value.trim());
+  if (!match) throw new Error('Use a PNG, JPEG, WebP, GIF, MP4, or WebM file.');
+  const contents = Buffer.from(match[2], 'base64');
+  if (!contents.length || contents.length > 8 * 1024 * 1024) throw new Error('Status media must be 8 MB or smaller.');
+  return { contents, contentType: match[1].toLowerCase() };
+};
+
+app.get('/api/statuses', (req, res) => {
+  const users = readUsers();
+  const viewer = findSessionUser(req, users);
+  const clanMemberEmails = new Set(database.prepare("SELECT DISTINCT cm.user_email FROM clan_members cm JOIN clans c ON c.id = cm.clan_id WHERE c.review_status = 'approved'").all().map((row) => row.user_email.toLowerCase()));
+  const following = new Set(viewer ? database.prepare('SELECT following_email FROM player_follows WHERE follower_email = ?').all(viewer.email).map((row) => row.following_email) : []);
+  const latestByAuthor = new Map();
+  database.prepare('SELECT id, author_email, caption, media_url, media_type, created_at, expires_at FROM player_statuses WHERE expires_at > ? ORDER BY created_at DESC').all(new Date().toISOString()).forEach((status) => {
+    if (!latestByAuthor.has(status.author_email.toLowerCase())) latestByAuthor.set(status.author_email.toLowerCase(), status);
+  });
+  const players = Object.values(users).filter((user) => isPublicRankingPlayer(user) && clanMemberEmails.has(user.email.toLowerCase())).map((user) => {
+    const email = user.email.toLowerCase();
+    const status = latestByAuthor.get(email);
+    return {
+      id: user.id, gamerTag: user.gamerTag, firstName: user.firstName || user.name || '', avatarUrl: user.avatar?.url || user.avatar?.file || null,
+      isFollowing: following.has(email), hasStatus: Boolean(status), status: status ? { id: status.id, caption: status.caption, mediaUrl: status.media_url, mediaType: status.media_type, createdAt: status.created_at, expiresAt: status.expires_at } : null
+    };
+  }).sort((a, b) => Number(b.hasStatus) - Number(a.hasStatus) || Number(b.isFollowing) - Number(a.isFollowing) || a.gamerTag.localeCompare(b.gamerTag));
+  res.json({ players, signedIn: Boolean(viewer), viewerId: viewer?.id || null });
+});
+
+app.post('/api/statuses', async (req, res) => {
+  const user = findSessionUser(req, readUsers());
+  if (!user) return res.status(401).json({ message: 'Sign in with a verified account to post a status.' });
+  const caption = String(req.body?.caption || '').trim().slice(0, 240);
+  if (!caption && !req.body?.mediaDataUrl) return res.status(400).json({ message: 'Add a caption or photo/video to your status.' });
+  let mediaUrl = null;
+  let mediaType = null;
+  try {
+    if (req.body?.mediaDataUrl) {
+      const media = statusMediaFromDataUrl(req.body.mediaDataUrl);
+      mediaType = media.contentType;
+      mediaUrl = await uploadToCloudinary(media.contents, media.contentType, media.contentType.startsWith('video/') ? 'video' : 'image');
+    }
+  } catch (error) { return res.status(400).json({ message: error.message }); }
+  const now = new Date();
+  const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  database.prepare('INSERT INTO player_statuses (id, author_email, caption, media_url, media_type, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(crypto.randomUUID(), user.email, caption, mediaUrl, mediaType, now.toISOString(), expires.toISOString());
+  res.status(201).json({ ok: true, message: 'Your status is live for 24 hours.' });
+});
+
+app.post('/api/players/:id/follow', (req, res) => {
+  const users = readUsers();
+  const viewer = findSessionUser(req, users);
+  if (!viewer) return res.status(401).json({ message: 'Sign in with a verified account to follow players.' });
+  const target = Object.values(users).find((candidate) => candidate.id === req.params.id && isPublicRankingPlayer(candidate));
+  if (!target) return res.status(404).json({ message: 'Player not found.' });
+  if (target.email.toLowerCase() === viewer.email.toLowerCase()) return res.status(400).json({ message: 'You cannot follow yourself.' });
+  const existing = database.prepare('SELECT 1 FROM player_follows WHERE follower_email = ? AND following_email = ?').get(viewer.email, target.email);
+  if (existing) {
+    database.prepare('DELETE FROM player_follows WHERE follower_email = ? AND following_email = ?').run(viewer.email, target.email);
+    return res.json({ ok: true, following: false });
+  }
+  database.prepare('INSERT INTO player_follows (follower_email, following_email, created_at) VALUES (?, ?, ?)').run(viewer.email, target.email, new Date().toISOString());
+  res.json({ ok: true, following: true });
 });
 
 app.get('/api/site/bracket', (req, res) => {

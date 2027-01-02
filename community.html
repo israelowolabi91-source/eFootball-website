@@ -73,6 +73,22 @@
                 <span class="community-section-mark" aria-hidden="true">01</span>
             </header>
             <div class="community-clan-layout">
+                <section class="player-status-panel" aria-labelledby="player-status-title">
+                    <div class="player-status-heading">
+                        <div><p class="community-card-kicker">PLAYER MOMENTS · 24 HOURS</p><h3 id="player-status-title">Your league, in the moment.</h3><p>Follow players, share a matchday photo or video, and keep up with the people you play.</p></div>
+                        <button class="community-button community-button-primary player-status-open" id="player-status-open" type="button" hidden>Post a status</button>
+                    </div>
+                    <div class="player-status-rail" id="player-status-rail" aria-live="polite"><p class="community-empty-state">Loading player statuses…</p></div>
+                    <form class="player-status-composer" id="player-status-form" hidden>
+                        <div class="player-status-composer-top"><p class="community-card-kicker">NEW STATUS</p><button type="button" class="community-text-action" id="player-status-close">Close</button></div>
+                        <textarea id="player-status-caption" maxlength="240" rows="2" placeholder="What’s happening on your pitch?"></textarea>
+                        <label class="player-status-upload" for="player-status-media">Add a photo or video <span>8 MB max · live for 24 hours</span></label>
+                        <input id="player-status-media" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm">
+                        <p class="community-form-message" id="player-status-feedback" role="status" aria-live="polite"></p>
+                        <button class="community-button community-button-primary" type="submit">Share status</button>
+                    </form>
+                    <p class="community-sign-in-note" id="player-status-signin" hidden><a href="login.html?next=%2Fcommunity.html%23clans">Sign in</a> to follow players and share a status.</p>
+                </section>
                 <form class="community-composer community-clan-create" id="community-clan-form" hidden>
                     <p class="community-card-kicker">START A CLAN</p>
                     <label for="community-clan-name">Clan name</label>
