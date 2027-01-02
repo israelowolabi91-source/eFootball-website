@@ -1505,7 +1505,7 @@ app.use((req, res, next) => {
   const publicHtml = new Set([
     '/index.html', '/tournaments.html', '/rankings.html', '/play.html',
     '/matches.html', '/community.html', '/cup.html', '/login.html', '/signup.html',
-    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html', '/match-access.html'
+    '/profile.html', '/privacy.html', '/terms.html', '/records.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html'
   ]);
   const publicAssets = new Set([
     '/style.css', '/script.js', '/community.js', '/community.css', '/site-config.js', '/admin.js', '/admin.css', '/member-experience.css', '/cinematic.css', '/cinematic.js', '/match-access.js',
@@ -1515,7 +1515,7 @@ app.use((req, res, next) => {
     publicAssets.has(normalized) ||
     /^\/images\/[\w./-]+\.(?:png|jpg|jpeg|webp|svg|ico)$/.test(normalized);
   if (!['GET', 'HEAD'].includes(req.method)) return next();
-  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html', '/match-access.html']);
+  const authLandingPages = new Set(['/login.html', '/signup.html', '/privacy.html', '/terms.html', '/offline.html', '/match-access.html', '/google90e7b72972b6ad19.html']);
   if (publicHtml.has(normalized) && !authLandingPages.has(normalized) && !findSessionUser(req, readUsers())) {
     const requestedPath = req.originalUrl.length <= 2048 ? req.originalUrl : '/index.html';
     return res.redirect(302, `/login.html?next=${encodeURIComponent(requestedPath)}`);
